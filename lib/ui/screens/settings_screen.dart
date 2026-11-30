@@ -479,7 +479,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Automatically uses Cupertino on iOS and Material 3 on Android, or preview either style.',
+                    'Automatically adapts to iOS, Android, macOS Desktop, or Windows Fluent — or preview any style.',
                     style: TextStyle(
                       fontSize: 12.5,
                       color: tokens.textSecondary,
@@ -487,17 +487,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  AdaptiveSegmentedControl<AppPlatformStyle>(
-                    isIOS: widget.isIOS,
-                    value: settings.platformStyle,
-                    segments: const {
-                      AppPlatformStyle.device: 'Device Auto',
-                      AppPlatformStyle.ios: 'iOS',
-                      AppPlatformStyle.android: 'Android',
-                    },
-                    onChanged: (style) => controller.updateSettings(
-                      settings.copyWith(platformStyle: style),
-                    ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final style in AppPlatformStyle.values)
+                        _PlatformStylePill(
+                          isIOS: widget.isIOS,
+                          style: style,
+                          selected: settings.platformStyle == style,
+                          onTap: () => controller.updateSettings(
+                            settings.copyWith(platformStyle: style),
+                          ),
+                        ),
+                    ],
                   ),
                   const SizedBox(height: 16),
                   Text(
@@ -511,7 +514,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Translucent floating capsule dock and optical frosted surfaces (default on iOS 26 style).',
+                    'Translucent floating capsule dock and optical frosted surfaces (default on Apple iOS/macOS).',
                     style: TextStyle(
                       fontSize: 12.5,
                       color: tokens.textSecondary,
@@ -522,10 +525,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   AdaptiveSegmentedControl<LiquidGlassStyle>(
                     isIOS: widget.isIOS,
                     value: settings.liquidGlassStyle,
-                    segments: const {
-                      LiquidGlassStyle.auto: 'Auto (iOS)',
-                      LiquidGlassStyle.on: 'Always On',
-                      LiquidGlassStyle.off: 'Off',
+                    segments: {
+                      LiquidGlassStyle.auto: LiquidGlassStyle.auto.label,
+                      LiquidGlassStyle.on: LiquidGlassStyle.on.label,
+                      LiquidGlassStyle.off: LiquidGlassStyle.off.label,
                     },
                     onChanged: (glass) => controller.updateSettings(
                       settings.copyWith(liquidGlassStyle: glass),
@@ -704,8 +707,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ],
     );
 
+    final centeredContent = Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: content,
+      ),
+    );
+    final isDesktop = DesktopUiScope.isDesktopOf(context);
+
     if (widget.isIOS) {
-      final safeBody = SafeArea(child: content);
+      final safeBody = SafeArea(child: centeredContent);
       return CupertinoPageScaffold(
         backgroundColor:
             tokens.isLiquidGlass ? Colors.transparent : tokens.background,
@@ -722,7 +733,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: const Text('Done'),
           ),
         ),
-        child: tokens.isLiquidGlass
+        child: tokens.isLiquidGlass && !isDesktop
             ? LiquidGlassBackdrop(child: safeBody)
             : safeBody,
       );
@@ -735,8 +746,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
         backgroundColor: tokens.isLiquidGlass ? Colors.transparent : null,
         surfaceTintColor: tokens.isLiquidGlass ? Colors.transparent : null,
         title: const Text('Settings'),
+        leading: isDesktop
+            ? IconButton(
+                tooltip: 'Close',
+                icon: const Icon(Icons.close_rounded),
+                onPressed: () => Navigator.of(context).pop(),
+              )
+            : null,
       ),
-      body: tokens.isLiquidGlass ? LiquidGlassBackdrop(child: content) : content,
+      body: tokens.isLiquidGlass && !isDesktop
+          ? LiquidGlassBackdrop(child: centeredContent)
+          : centeredContent,
     );
   }
 }
@@ -905,6 +925,89 @@ class _SettingsSwitch extends StatelessWidget {
           else
             Switch(value: value, onChanged: onChanged),
         ],
+      ),
+    );
+  }
+}
+
+class _PlatformStylePill extends StatelessWidget {
+  const _PlatformStylePill({
+    required this.isIOS,
+    required this.style,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final bool isIOS;
+  final AppPlatformStyle style;
+  final bool selected;
+  final VoidCallback onTap;
+
+  IconData _iconForStyle() {
+    switch (style) {
+      case AppPlatformStyle.device:
+        return isIOS ? CupertinoIcons.sparkles : Icons.auto_awesome_rounded;
+      case AppPlatformStyle.ios:
+        return isIOS
+            ? CupertinoIcons.device_phone_portrait
+            : Icons.phone_iphone_rounded;
+      case AppPlatformStyle.android:
+        return isIOS ? CupertinoIcons.layers_alt : Icons.android_rounded;
+      case AppPlatformStyle.macos:
+        return isIOS
+            ? CupertinoIcons.desktopcomputer
+            : Icons.laptop_mac_rounded;
+      case AppPlatformStyle.windows:
+        return isIOS
+            ? CupertinoIcons.rectangle_on_rectangle
+            : Icons.desktop_windows_rounded;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AdaptiveColorTokens.of(context, isIOS: isIOS);
+    final fg = selected ? tokens.onPrimary : tokens.textPrimary;
+    final bg = selected
+        ? tokens.primary
+        : tokens.elevatedSurface.withValues(alpha: tokens.isDark ? 0.65 : 0.85);
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(
+              tokens.isWindows ? 7 : (isIOS ? 10 : 12),
+            ),
+            border: Border.all(
+              color: selected
+                  ? tokens.primary
+                  : tokens.divider.withValues(alpha: 0.5),
+              width: 0.9,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(_iconForStyle(), size: 14.5, color: fg),
+              const SizedBox(width: 6),
+              Text(
+                style.shortLabel,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: fg,
+                  decoration: TextDecoration.none,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

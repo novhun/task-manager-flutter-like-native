@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../../models/focus_session.dart';
@@ -50,14 +49,14 @@ class DatabaseStats {
 /// Local SQLite database powered by `sqflite`.
 class AppDatabase {
   AppDatabase({
-    DatabaseFactory? databaseFactoryOverride,
+    this.databaseFactoryOverride,
     this.overridePath,
-  }) : _databaseFactoryOverride = databaseFactoryOverride;
+  });
 
   static const int _schemaVersion = 1;
   static const String _dbFileName = 'task_manager_v1.db';
 
-  final DatabaseFactory? _databaseFactoryOverride;
+  final DatabaseFactory? databaseFactoryOverride;
   final String? overridePath;
 
   Database? _db;
@@ -71,10 +70,10 @@ class AppDatabase {
   }
 
   Future<Database> _open() async {
-    if (_databaseFactoryOverride == null) {
+    if (databaseFactoryOverride == null) {
       await ensureDesktopSqliteInitialized();
     }
-    final factory = _databaseFactoryOverride ?? databaseFactory;
+    final factory = databaseFactoryOverride ?? databaseFactory;
     final dbPath = overridePath ?? await resolveLocalDatabasePath(_dbFileName);
     _resolvedPath = dbPath;
 

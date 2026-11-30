@@ -11,6 +11,7 @@ import '../../app/theme/liquid_glass.dart';
 import '../../models/task_priority.dart';
 import '../../state/task_manager_controller.dart';
 import '../widgets/adaptive_controls.dart';
+import '../widgets/desktop_chrome.dart';
 
 /// Productivity Analytics & Focus Insights computed live from SQLite history.
 class InsightsScreen extends StatelessWidget {
@@ -34,125 +35,64 @@ class InsightsScreen extends StatelessWidget {
     final priorityCounts = controller.openPriorityBreakdown();
 
     final completionRatePct = (controller.overallCompletionRate * 100).round();
+    final useDesktopToolbar = ResponsiveLayout.useDesktopToolbar(context);
+    final hPad = ResponsiveLayout.horizontalPadding(context);
 
-    return CustomScrollView(
-      physics: isIOS
-          ? const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics())
-          : null,
-      slivers: [
-        if (isIOS)
-          CupertinoSliverNavigationBar(
-            largeTitle: const Text('Insights'),
-            backgroundColor: tokens.isLiquidGlass
-                ? (tokens.isDark
-                    ? const Color(0x880D1220)
-                    : const Color(0x99F3F6FC))
-                : null,
-            border: null,
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                LiquidGlassIconButton(
-                  isIOS: true,
-                  icon: CupertinoIcons.timer,
-                  tooltip: 'Focus Timer',
-                  onTap: onStartFocus,
-                ),
-                const SizedBox(width: 8),
-                LiquidGlassIconButton(
-                  isIOS: true,
-                  icon: CupertinoIcons.gear_alt,
-                  tooltip: 'Settings',
-                  onTap: onOpenSettings,
-                ),
-              ],
-            ),
-          )
-        else
-          SliverAppBar.large(
-            backgroundColor: tokens.isLiquidGlass ? Colors.transparent : null,
-            surfaceTintColor: tokens.isLiquidGlass ? Colors.transparent : null,
-            title: const Text('Insights'),
-            actions: [
-              LiquidGlassIconButton(
-                isIOS: false,
-                icon: Icons.timer_outlined,
-                tooltip: 'Focus Timer',
-                onTap: onStartFocus,
-              ),
-              const SizedBox(width: 8),
-              Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: LiquidGlassIconButton(
-                  isIOS: false,
-                  icon: Icons.settings_outlined,
-                  tooltip: 'Settings',
-                  onTap: onOpenSettings,
-                ),
-              ),
-            ],
-          ),
+    Widget wrapWidth(Widget child) => wrapDesktopSliverWidth(
+      context: context,
+      maxWidth: 1120,
+      child: child,
+    );
 
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-          sliver: SliverGrid(
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-              childAspectRatio: 1.68,
-            ),
-            delegate: SliverChildListDelegate([
-              _KpiCard(
-                isIOS: isIOS,
-                icon: isIOS
-                    ? CupertinoIcons.flame_fill
-                    : Icons.local_fire_department_rounded,
-                color: tokens.warning,
-                label: 'Current Streak',
-                value: '${controller.currentStreakDays} days',
-              ),
-              _KpiCard(
-                isIOS: isIOS,
-                icon: isIOS
-                    ? CupertinoIcons.checkmark_seal_fill
-                    : Icons.task_alt_rounded,
-                color: tokens.success,
-                label: 'Done This Week',
-                value: '${controller.completedThisWeekCount}',
-              ),
-              _KpiCard(
-                isIOS: isIOS,
-                icon: isIOS ? CupertinoIcons.timer : Icons.timer_rounded,
-                color: tokens.primary,
-                label: 'Focus (7 Days)',
-                value: TaskFormatters.formatDurationMinutes(
-                  controller.totalFocusMinutesThisWeek,
-                ),
-              ),
-              _KpiCard(
-                isIOS: isIOS,
-                icon: isIOS
-                    ? CupertinoIcons.chart_pie_fill
-                    : Icons.pie_chart_rounded,
-                color: const Color(0xFF5856D6),
-                label: 'Completion Rate',
-                value: '$completionRatePct%',
-              ),
-            ]),
-          ),
+    final kpiCards = [
+      _KpiCard(
+        isIOS: isIOS,
+        icon: isIOS
+            ? CupertinoIcons.flame_fill
+            : Icons.local_fire_department_rounded,
+        color: tokens.warning,
+        label: 'Current Streak',
+        value: '${controller.currentStreakDays} days',
+      ),
+      _KpiCard(
+        isIOS: isIOS,
+        icon: isIOS
+            ? CupertinoIcons.checkmark_seal_fill
+            : Icons.task_alt_rounded,
+        color: tokens.success,
+        label: 'Done This Week',
+        value: '${controller.completedThisWeekCount}',
+      ),
+      _KpiCard(
+        isIOS: isIOS,
+        icon: isIOS ? CupertinoIcons.timer : Icons.timer_rounded,
+        color: tokens.primary,
+        label: 'Focus (7 Days)',
+        value: TaskFormatters.formatDurationMinutes(
+          controller.totalFocusMinutesThisWeek,
         ),
+      ),
+      _KpiCard(
+        isIOS: isIOS,
+        icon: isIOS
+            ? CupertinoIcons.chart_pie_fill
+            : Icons.pie_chart_rounded,
+        color: const Color(0xFF5856D6),
+        label: 'Completion Rate',
+        value: '$completionRatePct%',
+      ),
+    ];
 
-        // 7-Day Activity Chart
-        SliverToBoxAdapter(
-          child: AdaptiveSectionHeader(
+    Widget buildActivityAndFocusColumn() {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AdaptiveSectionHeader(
             isIOS: isIOS,
             title: 'Last 7 Days Activity',
           ),
-        ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: hPad),
             child: _InsightsSurface(
               isIOS: isIOS,
               tokens: tokens,
@@ -190,12 +130,8 @@ class InsightsScreen extends StatelessWidget {
               ),
             ),
           ),
-        ),
-
-        // Focus Timer Callout
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          Padding(
+            padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 0),
             child: GestureDetector(
               onTap: onStartFocus,
               child: Container(
@@ -258,19 +194,21 @@ class InsightsScreen extends StatelessWidget {
               ),
             ),
           ),
-        ),
+        ],
+      );
+    }
 
-        // Project Breakdown
-        if (breakdown.isNotEmpty) ...[
-          SliverToBoxAdapter(
-            child: AdaptiveSectionHeader(
+    Widget buildBreakdownAndPriorityColumn() {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (breakdown.isNotEmpty) ...[
+            AdaptiveSectionHeader(
               isIOS: isIOS,
               title: 'Progress by List',
             ),
-          ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: hPad),
               child: _InsightsSurface(
                 isIOS: isIOS,
                 tokens: tokens,
@@ -333,19 +271,13 @@ class InsightsScreen extends StatelessWidget {
                 ),
               ),
             ),
-          ),
-        ],
-
-        // Open Tasks by Priority
-        SliverToBoxAdapter(
-          child: AdaptiveSectionHeader(
+          ],
+          AdaptiveSectionHeader(
             isIOS: isIOS,
             title: 'Open Tasks by Priority',
           ),
-        ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: hPad),
             child: _InsightsSurface(
               isIOS: isIOS,
               tokens: tokens,
@@ -399,9 +331,141 @@ class InsightsScreen extends StatelessWidget {
               ),
             ),
           ),
+        ],
+      );
+    }
+
+    return CustomScrollView(
+      physics: isIOS
+          ? const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics())
+          : null,
+      slivers: [
+        if (useDesktopToolbar)
+          DesktopSliverToolbar(
+            isIOS: isIOS,
+            title: 'Insights',
+            subtitle: '$completionRatePct% completion',
+            actions: [
+              LiquidGlassIconButton(
+                isIOS: isIOS,
+                icon: isIOS ? CupertinoIcons.timer : Icons.timer_outlined,
+                tooltip: 'Focus Timer',
+                onTap: onStartFocus,
+              ),
+              LiquidGlassIconButton(
+                isIOS: isIOS,
+                icon: isIOS
+                    ? CupertinoIcons.gear_alt
+                    : Icons.settings_outlined,
+                tooltip: 'Settings',
+                onTap: onOpenSettings,
+              ),
+            ],
+          )
+        else if (isIOS)
+          CupertinoSliverNavigationBar(
+            largeTitle: const Text('Insights'),
+            backgroundColor: tokens.isLiquidGlass
+                ? (tokens.isDark
+                    ? const Color(0x880D1220)
+                    : const Color(0x99F3F6FC))
+                : null,
+            border: null,
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                LiquidGlassIconButton(
+                  isIOS: true,
+                  icon: CupertinoIcons.timer,
+                  tooltip: 'Focus Timer',
+                  onTap: onStartFocus,
+                ),
+                const SizedBox(width: 8),
+                LiquidGlassIconButton(
+                  isIOS: true,
+                  icon: CupertinoIcons.gear_alt,
+                  tooltip: 'Settings',
+                  onTap: onOpenSettings,
+                ),
+              ],
+            ),
+          )
+        else
+          SliverAppBar.large(
+            backgroundColor: tokens.isLiquidGlass ? Colors.transparent : null,
+            surfaceTintColor: tokens.isLiquidGlass ? Colors.transparent : null,
+            title: const Text('Insights'),
+            actions: [
+              LiquidGlassIconButton(
+                isIOS: false,
+                icon: Icons.timer_outlined,
+                tooltip: 'Focus Timer',
+                onTap: onStartFocus,
+              ),
+              const SizedBox(width: 8),
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: LiquidGlassIconButton(
+                  isIOS: false,
+                  icon: Icons.settings_outlined,
+                  tooltip: 'Settings',
+                  onTap: onOpenSettings,
+                ),
+              ),
+            ],
+          ),
+
+        SliverToBoxAdapter(
+          child: wrapWidth(
+            Padding(
+              padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 0),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final cols = constraints.maxWidth >= 660 ? 4 : 2;
+                  return GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: kpiCards.length,
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: cols,
+                      crossAxisSpacing: 12,
+                      mainAxisSpacing: 12,
+                      childAspectRatio: cols == 4 ? 1.55 : 1.68,
+                    ),
+                    itemBuilder: (_, index) => kpiCards[index],
+                  );
+                },
+              ),
+            ),
+          ),
         ),
 
-        const SliverToBoxAdapter(child: SizedBox(height: 110)),
+        SliverToBoxAdapter(
+          child: wrapWidth(
+            LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth >= 820) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: buildActivityAndFocusColumn()),
+                      Expanded(child: buildBreakdownAndPriorityColumn()),
+                    ],
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    buildActivityAndFocusColumn(),
+                    buildBreakdownAndPriorityColumn(),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+
+        SliverToBoxAdapter(child: SizedBox(height: useDesktopToolbar ? 36 : 110)),
       ],
     );
   }

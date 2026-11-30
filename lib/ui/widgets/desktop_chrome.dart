@@ -81,6 +81,29 @@ class DesktopBackdrop extends StatelessWidget {
   }
 }
 
+/// Responsive layout helpers for phone, tablet, and desktop screens.
+class ResponsiveLayout {
+  const ResponsiveLayout._();
+
+  static bool useSidebar(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final isDesktop = DesktopUiScope.isDesktopOf(context);
+    return (isDesktop && width >= 620) || width >= 720;
+  }
+
+  static bool useDesktopToolbar(BuildContext context) => useSidebar(context);
+
+  static bool isCompactSidebarWidth(BuildContext context) =>
+      MediaQuery.sizeOf(context).width < 920;
+
+  static double horizontalPadding(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    if (width >= 1120) return 28;
+    if (width >= 720) return 22;
+    return 16;
+  }
+}
+
 /// Destination metadata for [DesktopNavigationSidebar].
 class DesktopNavDestination {
   const DesktopNavDestination({
@@ -113,6 +136,8 @@ class DesktopNavigationSidebar extends StatelessWidget {
     required this.onOpenList,
     required this.onOpenFocusTimer,
     required this.onOpenSettings,
+    this.selectedSmartView,
+    this.selectedListId,
     this.collapsed = false,
     this.onToggleCollapse,
   });
@@ -129,6 +154,8 @@ class DesktopNavigationSidebar extends StatelessWidget {
   final ValueChanged<TaskList> onOpenList;
   final VoidCallback onOpenFocusTimer;
   final VoidCallback onOpenSettings;
+  final SmartViewType? selectedSmartView;
+  final String? selectedListId;
   final bool collapsed;
   final VoidCallback? onToggleCollapse;
 
@@ -142,6 +169,8 @@ class DesktopNavigationSidebar extends StatelessWidget {
     final isNativeMac =
         !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS && isIOS;
     final shortcutPrefix = isIOS ? '⌘' : 'Ctrl+';
+    final hasSubViewSelected =
+        selectedSmartView != null || selectedListId != null;
 
     final sidebarInner = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -238,7 +267,7 @@ class DesktopNavigationSidebar extends StatelessWidget {
                   isIOS: isIOS,
                   isWindows: isWindows,
                   compact: compact,
-                  selected: i == selectedIndex,
+                  selected: !hasSubViewSelected && i == selectedIndex,
                   icon: destinations[i].icon,
                   activeIcon: destinations[i].activeIcon,
                   label: destinations[i].label,
@@ -270,6 +299,7 @@ class DesktopNavigationSidebar extends StatelessWidget {
                   _DesktopSecondaryTile(
                     isIOS: isIOS,
                     isWindows: isWindows,
+                    selected: selectedSmartView == smart,
                     icon: AppIcons.forSmartView(smart, isIOS: isIOS),
                     color: AppIcons.colorForSmartView(
                       smart,
@@ -298,6 +328,7 @@ class DesktopNavigationSidebar extends StatelessWidget {
                     _DesktopSecondaryTile(
                       isIOS: isIOS,
                       isWindows: isWindows,
+                      selected: selectedListId == list.id,
                       icon: AppIcons.forListKey(list.iconKey, isIOS: isIOS),
                       color: Color(list.colorValue),
                       label: list.name,
@@ -453,7 +484,7 @@ class DesktopPageToolbar extends StatelessWidget {
         : 0.0;
 
     final row = SizedBox(
-      height: 58,
+      height: 58.0,
       child: Padding(
         padding: EdgeInsets.fromLTRB(18 + stoplightGap, 0, 18, 0),
         child: Row(
@@ -520,28 +551,35 @@ class DesktopPageToolbar extends StatelessWidget {
     );
 
     if (tokens.isLiquidGlass) {
-      return ClipRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-          child: Container(
-            decoration: BoxDecoration(
-              color: tokens.isDark
-                  ? const Color(0x8A0D1220)
-                  : const Color(0x9EF5F8FE),
-              border: Border(
-                bottom: BorderSide(
-                  color: Colors.white.withValues(alpha: tokens.isDark ? 0.12 : 0.6),
-                  width: 0.7,
+      return SizedBox(
+        height: 59,
+        child: ClipRect(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+            child: Container(
+              height: 59,
+              decoration: BoxDecoration(
+                color: tokens.isDark
+                    ? const Color(0x8A0D1220)
+                    : const Color(0x9EF5F8FE),
+                border: Border(
+                  bottom: BorderSide(
+                    color: Colors.white.withValues(
+                      alpha: tokens.isDark ? 0.12 : 0.6,
+                    ),
+                    width: 0.7,
+                  ),
                 ),
               ),
+              child: row,
             ),
-            child: row,
           ),
         ),
       );
     }
 
     return Container(
+      height: 59,
       decoration: BoxDecoration(
         color: isWindows
             ? (tokens.isDark
@@ -560,14 +598,87 @@ class DesktopPageToolbar extends StatelessWidget {
   }
 }
 
-/// Constrains page slivers comfortably on large desktop monitors.
+/// Pinned sliver wrapper around [DesktopPageToolbar] for CustomScrollView pages.
+class DesktopSliverToolbar extends StatelessWidget {
+  const DesktopSliverToolbar({
+    super.key,
+    required this.isIOS,
+    required this.title,
+    this.subtitle,
+    this.leading,
+    this.actions = const [],
+    this.accentColor,
+    this.reserveMacStoplights = false,
+  });
+
+  final bool isIOS;
+  final String title;
+  final String? subtitle;
+  final Widget? leading;
+  final List<Widget> actions;
+  final Color? accentColor;
+  final bool reserveMacStoplights;
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverPersistentHeader(
+      pinned: true,
+      delegate: _DesktopToolbarSliverDelegate(
+        height: 59,
+        child: DesktopPageToolbar(
+          isIOS: isIOS,
+          title: title,
+          subtitle: subtitle,
+          leading: leading,
+          actions: actions,
+          accentColor: accentColor,
+          reserveMacStoplights: reserveMacStoplights,
+        ),
+      ),
+    );
+  }
+}
+
+class _DesktopToolbarSliverDelegate extends SliverPersistentHeaderDelegate {
+  const _DesktopToolbarSliverDelegate({
+    required this.height,
+    required this.child,
+  });
+
+  final double height;
+  final Widget child;
+
+  @override
+  double get minExtent => height;
+
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) =>
+      child;
+
+  @override
+  bool shouldRebuild(_DesktopToolbarSliverDelegate oldDelegate) =>
+      oldDelegate.height != height || oldDelegate.child != child;
+}
+
+/// Constrains box content comfortably on wide tablet and desktop monitors.
 Widget wrapDesktopSliverWidth({
   required BuildContext context,
   required Widget child,
-  double maxWidth = 1040,
+  double maxWidth = 1080,
 }) {
-  if (!DesktopUiScope.isDesktopOf(context)) return child;
-  return Center(
+  if (!ResponsiveLayout.useSidebar(context) &&
+      !DesktopUiScope.isDesktopOf(context)) {
+    return child;
+  }
+  return Align(
+    alignment: Alignment.topCenter,
     child: ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxWidth),
       child: child,
@@ -888,6 +999,7 @@ class _DesktopSecondaryTile extends StatefulWidget {
     required this.label,
     required this.count,
     required this.onTap,
+    this.selected = false,
   });
 
   final bool isIOS;
@@ -897,6 +1009,7 @@ class _DesktopSecondaryTile extends StatefulWidget {
   final String label;
   final int count;
   final VoidCallback onTap;
+  final bool selected;
 
   @override
   State<_DesktopSecondaryTile> createState() => _DesktopSecondaryTileState();
@@ -908,6 +1021,11 @@ class _DesktopSecondaryTileState extends State<_DesktopSecondaryTile> {
   @override
   Widget build(BuildContext context) {
     final tokens = AdaptiveColorTokens.of(context, isIOS: widget.isIOS);
+    final activeBg = widget.color.withValues(alpha: tokens.isDark ? 0.20 : 0.12);
+    final hoverBg = tokens.textPrimary.withValues(
+      alpha: tokens.isDark ? 0.06 : 0.04,
+    );
+
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
@@ -920,11 +1038,9 @@ class _DesktopSecondaryTileState extends State<_DesktopSecondaryTile> {
           margin: const EdgeInsets.symmetric(vertical: 1),
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
-            color: _hovered
-                ? tokens.textPrimary.withValues(
-                    alpha: tokens.isDark ? 0.06 : 0.04,
-                  )
-                : Colors.transparent,
+            color: widget.selected
+                ? activeBg
+                : (_hovered ? hoverBg : Colors.transparent),
             borderRadius: BorderRadius.circular(widget.isWindows ? 7 : 9),
           ),
           child: Row(
@@ -947,7 +1063,8 @@ class _DesktopSecondaryTileState extends State<_DesktopSecondaryTile> {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 13,
-                    fontWeight: FontWeight.w500,
+                    fontWeight:
+                        widget.selected ? FontWeight.w700 : FontWeight.w500,
                     color: tokens.textPrimary,
                     decoration: TextDecoration.none,
                   ),
@@ -958,7 +1075,7 @@ class _DesktopSecondaryTileState extends State<_DesktopSecondaryTile> {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: tokens.textTertiary,
+                  color: widget.selected ? widget.color : tokens.textTertiary,
                   decoration: TextDecoration.none,
                 ),
               ),

@@ -11,26 +11,35 @@ import '../../models/task_list.dart';
 import '../../models/task_tag.dart';
 import '../../state/task_manager_controller.dart';
 import '../widgets/adaptive_controls.dart';
+import '../widgets/desktop_chrome.dart';
 import 'list_detail_screen.dart';
 import 'list_editor_sheet.dart';
 
 /// Lists & Smart Views hub:
-/// - Apple Reminders style 2-column smart cards on iOS vs M3 tonal grid on Android
+/// - Responsive 2/3-column Smart Views grid adapting from phone to desktop
 /// - Custom Lists / Projects with progress & counts
-/// - Tags management
+/// - Side-by-side Lists + Tags panel on wide screens
 class ListsScreen extends StatelessWidget {
   const ListsScreen({
     super.key,
     required this.isIOS,
     required this.onOpenQuickAdd,
     required this.onOpenSettings,
+    this.onSelectSmartView,
+    this.onSelectList,
   });
 
   final bool isIOS;
   final VoidCallback onOpenQuickAdd;
   final VoidCallback onOpenSettings;
+  final ValueChanged<SmartViewType>? onSelectSmartView;
+  final ValueChanged<TaskList>? onSelectList;
 
   void _openSmartView(BuildContext context, SmartViewType view) {
+    if (onSelectSmartView != null) {
+      onSelectSmartView!(view);
+      return;
+    }
     AdaptivePlatform.pushPage<void>(
       context: context,
       isIOS: isIOS,
@@ -39,6 +48,10 @@ class ListsScreen extends StatelessWidget {
   }
 
   void _openCustomList(BuildContext context, TaskList list) {
+    if (onSelectList != null) {
+      onSelectList!(list);
+      return;
+    }
     AdaptivePlatform.pushPage<void>(
       context: context,
       isIOS: isIOS,
@@ -103,12 +116,209 @@ class ListsScreen extends StatelessWidget {
       SmartViewType.completed,
     ];
 
+    final useDesktopToolbar = ResponsiveLayout.useDesktopToolbar(context);
+    final hPad = ResponsiveLayout.horizontalPadding(context);
+
+    Widget wrapWidth(Widget child) => wrapDesktopSliverWidth(
+      context: context,
+      maxWidth: 1080,
+      child: child,
+    );
+
+    Widget buildListsSection() {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AdaptiveSectionHeader(
+            isIOS: isIOS,
+            title: 'My Lists',
+            trailing: GestureDetector(
+              onTap: () => _openListEditor(context, controller),
+              child: Text(
+                '+ Add List',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: tokens.primary,
+                  decoration: TextDecoration.none,
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: hPad),
+            child: _ListsContainer(
+              isIOS: isIOS,
+              children: [
+                _CustomListRow(
+                  isIOS: isIOS,
+                  icon: AppIcons.forSmartView(
+                    SmartViewType.inbox,
+                    isIOS: isIOS,
+                  ),
+                  color: AppIcons.colorForSmartView(
+                    SmartViewType.inbox,
+                    isDark: tokens.isDark,
+                  ),
+                  name: 'Inbox',
+                  openCount: controller.inboxCount,
+                  onTap: () => _openSmartView(context, SmartViewType.inbox),
+                ),
+                for (final list in controller.lists)
+                  _CustomListRow(
+                    isIOS: isIOS,
+                    icon: AppIcons.forListKey(list.iconKey, isIOS: isIOS),
+                    color: Color(list.colorValue),
+                    name: list.name,
+                    openCount: controller.openCountForList(list.id),
+                    onTap: () => _openCustomList(context, list),
+                    onLongPress: () => _openListEditor(
+                      context,
+                      controller,
+                      list,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    Widget buildTagsSection() {
+      if (controller.tags.isEmpty) return const SizedBox.shrink();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AdaptiveSectionHeader(isIOS: isIOS, title: 'Tags'),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: hPad),
+            child: Builder(
+              builder: (context) {
+                final tagsWrap = Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final tag in controller.tags)
+                        GestureDetector(
+                          onTap: () => _openTag(context, tag),
+                          onLongPress: () =>
+                              _deleteTagConfirm(context, controller, tag),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Color(
+                                tag.colorValue,
+                              ).withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(
+                                isIOS ? 10 : 12,
+                              ),
+                              border: Border.all(
+                                color: Color(
+                                  tag.colorValue,
+                                ).withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '#${tag.name}',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(tag.colorValue),
+                                    decoration: TextDecoration.none,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  '${controller.openCountForTag(tag.id)}',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: tokens.textSecondary,
+                                    decoration: TextDecoration.none,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+                if (tokens.isLiquidGlass) {
+                  return LiquidGlassSurface(
+                    borderRadius: BorderRadius.circular(18),
+                    blurSigma: 20,
+                    tintOpacity: tokens.isDark ? 0.40 : 0.64,
+                    child: tagsWrap,
+                  );
+                }
+                return Container(
+                  decoration: BoxDecoration(
+                    color: tokens.cardSurface,
+                    borderRadius: BorderRadius.circular(isIOS ? 14 : 18),
+                    border: isIOS
+                        ? null
+                        : Border.all(
+                            color: tokens.divider.withValues(alpha: 0.35),
+                            width: 0.6,
+                          ),
+                  ),
+                  child: tagsWrap,
+                );
+              },
+            ),
+          ),
+        ],
+      );
+    }
+
     return CustomScrollView(
       physics: isIOS
           ? const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics())
           : null,
       slivers: [
-        if (isIOS)
+        if (useDesktopToolbar)
+          DesktopSliverToolbar(
+            isIOS: isIOS,
+            title: 'Lists',
+            subtitle: '${controller.lists.length + 1} lists',
+            actions: [
+              LiquidGlassIconButton(
+                isIOS: isIOS,
+                icon: isIOS
+                    ? CupertinoIcons.folder_badge_plus
+                    : Icons.create_new_folder_outlined,
+                tooltip: 'New List',
+                onTap: () => _openListEditor(context, controller),
+              ),
+              LiquidGlassIconButton(
+                isIOS: isIOS,
+                icon: isIOS
+                    ? CupertinoIcons.plus
+                    : Icons.add_rounded,
+                tooltip: 'New Task',
+                onTap: onOpenQuickAdd,
+              ),
+              LiquidGlassIconButton(
+                isIOS: isIOS,
+                icon: isIOS
+                    ? CupertinoIcons.gear_alt
+                    : Icons.settings_outlined,
+                tooltip: 'Settings',
+                onTap: onOpenSettings,
+              ),
+            ],
+          )
+        else if (isIOS)
           CupertinoSliverNavigationBar(
             largeTitle: const Text('Lists'),
             backgroundColor: tokens.isLiquidGlass
@@ -161,196 +371,76 @@ class ListsScreen extends StatelessWidget {
             ],
           ),
 
-        // Smart Views 2-Column Grid
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-          sliver: SliverGrid(
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-              childAspectRatio: 2.05,
-            ),
-            delegate: SliverChildBuilderDelegate(
-              (context, index) {
-                final view = smartViews[index];
-                final count = controller.countForSmartView(view);
-                final color = AppIcons.colorForSmartView(
-                  view,
-                  isDark: tokens.isDark,
-                );
-                return _SmartViewTile(
-                  isIOS: isIOS,
-                  icon: AppIcons.forSmartView(view, isIOS: isIOS),
-                  label: view.title,
-                  count: count,
-                  color: color,
-                  onTap: () => _openSmartView(context, view),
-                );
-              },
-              childCount: smartViews.length,
-            ),
-          ),
-        ),
-
-        // My Lists Section
+        // Smart Views Responsive Grid (2 cols on phone, 3 cols on tablet/desktop)
         SliverToBoxAdapter(
-          child: AdaptiveSectionHeader(
-            isIOS: isIOS,
-            title: 'My Lists',
-            trailing: GestureDetector(
-              onTap: () => _openListEditor(context, controller),
-              child: Text(
-                '+ Add List',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: tokens.primary,
-                  decoration: TextDecoration.none,
-                ),
-              ),
-            ),
-          ),
-        ),
-
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: _ListsContainer(
-              isIOS: isIOS,
-              children: [
-                _CustomListRow(
-                  isIOS: isIOS,
-                  icon: AppIcons.forSmartView(
-                    SmartViewType.inbox,
-                    isIOS: isIOS,
-                  ),
-                  color: AppIcons.colorForSmartView(
-                    SmartViewType.inbox,
-                    isDark: tokens.isDark,
-                  ),
-                  name: 'Inbox',
-                  openCount: controller.inboxCount,
-                  onTap: () => _openSmartView(context, SmartViewType.inbox),
-                ),
-                for (final list in controller.lists)
-                  _CustomListRow(
-                    isIOS: isIOS,
-                    icon: AppIcons.forListKey(list.iconKey, isIOS: isIOS),
-                    color: Color(list.colorValue),
-                    name: list.name,
-                    openCount: controller.openCountForList(list.id),
-                    onTap: () => _openCustomList(context, list),
-                    onLongPress: () => _openListEditor(
-                      context,
-                      controller,
-                      list,
+          child: wrapWidth(
+            Padding(
+              padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 4),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final cols = constraints.maxWidth >= 560 ? 3 : 2;
+                  return GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: smartViews.length,
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: cols,
+                      crossAxisSpacing: 12,
+                      mainAxisSpacing: 12,
+                      childAspectRatio: cols == 3 ? 2.15 : 2.05,
                     ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-
-        // Tags Section
-        if (controller.tags.isNotEmpty) ...[
-          SliverToBoxAdapter(
-            child: AdaptiveSectionHeader(
-              isIOS: isIOS,
-              title: 'Tags',
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Builder(
-                builder: (context) {
-                  final tagsWrap = Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final tag in controller.tags)
-                          GestureDetector(
-                            onTap: () => _openTag(context, tag),
-                            onLongPress: () =>
-                                _deleteTagConfirm(context, controller, tag),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 7,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Color(
-                                  tag.colorValue,
-                                ).withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(
-                                  isIOS ? 10 : 12,
-                                ),
-                                border: Border.all(
-                                  color: Color(
-                                    tag.colorValue,
-                                  ).withValues(alpha: 0.35),
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    '#${tag.name}',
-                                    style: TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: Color(tag.colorValue),
-                                      decoration: TextDecoration.none,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    '${controller.openCountForTag(tag.id)}',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: tokens.textSecondary,
-                                      decoration: TextDecoration.none,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  );
-                  if (tokens.isLiquidGlass) {
-                    return LiquidGlassSurface(
-                      borderRadius: BorderRadius.circular(18),
-                      blurSigma: 20,
-                      tintOpacity: tokens.isDark ? 0.40 : 0.64,
-                      child: tagsWrap,
-                    );
-                  }
-                  return Container(
-                    decoration: BoxDecoration(
-                      color: tokens.cardSurface,
-                      borderRadius: BorderRadius.circular(isIOS ? 14 : 18),
-                      border: isIOS
-                          ? null
-                          : Border.all(
-                              color: tokens.divider.withValues(alpha: 0.35),
-                              width: 0.6,
-                            ),
-                    ),
-                    child: tagsWrap,
+                    itemBuilder: (context, index) {
+                      final view = smartViews[index];
+                      final count = controller.countForSmartView(view);
+                      final color = AppIcons.colorForSmartView(
+                        view,
+                        isDark: tokens.isDark,
+                      );
+                      return _SmartViewTile(
+                        isIOS: isIOS,
+                        icon: AppIcons.forSmartView(view, isIOS: isIOS),
+                        label: view.title,
+                        count: count,
+                        color: color,
+                        onTap: () => _openSmartView(context, view),
+                      );
+                    },
                   );
                 },
               ),
             ),
           ),
-        ],
+        ),
 
-        const SliverToBoxAdapter(child: SizedBox(height: 110)),
+        // My Lists + Tags responsive layout
+        SliverToBoxAdapter(
+          child: wrapWidth(
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final splitCols =
+                    constraints.maxWidth >= 780 && controller.tags.isNotEmpty;
+                if (splitCols) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(flex: 3, child: buildListsSection()),
+                      Expanded(flex: 2, child: buildTagsSection()),
+                    ],
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    buildListsSection(),
+                    buildTagsSection(),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+
+        SliverToBoxAdapter(child: SizedBox(height: useDesktopToolbar ? 36 : 110)),
       ],
     );
   }

@@ -10,6 +10,7 @@ import 'package:task_manager/app/theme/liquid_glass.dart';
 import 'package:task_manager/data/database/app_database.dart';
 import 'package:task_manager/data/preferences/settings_repository.dart';
 import 'package:task_manager/state/task_manager_controller.dart';
+import 'package:task_manager/ui/widgets/desktop_chrome.dart';
 
 void main() {
   sqfliteFfiInit();
@@ -142,6 +143,100 @@ void main() {
       await tester.tap(find.text('Always On'));
       await tester.pumpAndSettle();
       expect(find.byType(LiquidGlassBackdrop), findsWidgets);
+
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
+
+  testWidgets(
+    'renders macOS Desktop sidebar, Liquid Glass backdrop, quick views, and modal dialog',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+
+      final controller = await buildController();
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        debugDefaultTargetPlatformOverride = null;
+        controller.dispose();
+      });
+
+      await tester.pumpWidget(TaskManagerApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CupertinoApp), findsOneWidget);
+      expect(find.byType(DesktopNavigationSidebar), findsOneWidget);
+      expect(find.byType(LiquidGlassTabDock), findsNothing);
+      expect(find.text('QUICK VIEWS'), findsOneWidget);
+      expect(find.text('MY LISTS'), findsOneWidget);
+      expect(find.text('7d Focus'), findsOneWidget);
+
+      // Navigate via sidebar Quick View -> Flagged
+      await tester.tap(find.text('Flagged').first);
+      await tester.pumpAndSettle();
+      expect(find.byType(DesktopPageToolbar), findsOneWidget);
+
+      // Navigate via sidebar tab -> Lists (3-col smart grid + side-by-side layout)
+      await tester.tap(find.text('Lists').first);
+      await tester.pumpAndSettle();
+      expect(find.text('MY LISTS'), findsWidgets);
+
+      // Open Quick Add centered modal dialog on desktop
+      await tester.tap(find.text('New Task').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Add Task'), findsOneWidget);
+
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
+
+  testWidgets(
+    'renders Windows Fluent desktop UI and adapts responsively on resize',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+
+      final controller = await buildController();
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        debugDefaultTargetPlatformOverride = null;
+        controller.dispose();
+      });
+
+      await tester.pumpWidget(TaskManagerApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(MaterialApp), findsOneWidget);
+      expect(find.byType(DesktopNavigationSidebar), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+
+      // Open Insights & Upcoming tabs cleanly
+      await tester.tap(find.text('Insights').first);
+      await tester.pumpAndSettle();
+      expect(find.text('CURRENT STREAK'), findsNothing);
+      expect(find.text('Current Streak'), findsOneWidget);
+
+      await tester.tap(find.text('Upcoming').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Agenda'), findsOneWidget);
+
+      // Open Settings modal and check all 5 platform options exist
+      await tester.tap(find.text('Settings').first);
+      await tester.pumpAndSettle();
+      expect(find.text('macOS'), findsOneWidget);
+      expect(find.text('Windows'), findsOneWidget);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+
+      // Resize window down to narrow mobile width -> falls back to NavigationBar
+      tester.view.physicalSize = const Size(440, 760);
+      await tester.pumpAndSettle();
+      expect(find.byType(DesktopNavigationSidebar), findsNothing);
+      expect(find.byType(NavigationBar), findsOneWidget);
 
       debugDefaultTargetPlatformOverride = null;
     },

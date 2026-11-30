@@ -56,6 +56,7 @@ class TaskRow extends StatefulWidget {
 
 class _TaskRowState extends State<TaskRow> {
   bool _subtasksExpanded = false;
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
@@ -247,8 +248,45 @@ class _TaskRowState extends State<TaskRow> {
                 ),
               ),
 
-              // Trailing Flag / Star Toggle
-              if (!widget.selectionMode)
+              // Trailing Desktop Hover Actions + Flag / Star Toggle
+              if (!widget.selectionMode) ...[
+                if (tokens.isDesktop && _hovered) ...[
+                  if (widget.onStartFocus != null)
+                    Tooltip(
+                      message: 'Start Focus',
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: widget.onStartFocus,
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 6, top: 2),
+                          child: Icon(
+                            widget.isIOS
+                                ? CupertinoIcons.timer
+                                : Icons.timer_outlined,
+                            size: 18,
+                            color: tokens.primary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  Tooltip(
+                    message: 'Delete Task',
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: widget.onDelete,
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 8, top: 2),
+                        child: Icon(
+                          widget.isIOS
+                              ? CupertinoIcons.delete
+                              : Icons.delete_outline_rounded,
+                          size: 18,
+                          color: tokens.danger.withValues(alpha: 0.85),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: widget.onToggleFlag,
@@ -269,6 +307,7 @@ class _TaskRowState extends State<TaskRow> {
                     ),
                   ),
                 ),
+              ],
             ],
           ),
 
@@ -329,55 +368,64 @@ class _TaskRowState extends State<TaskRow> {
       ),
     );
 
-    final interactive = widget.isIOS
-        ? GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.onTap,
-            onLongPress: widget.onLongPress,
-            child: Container(
-              color: widget.isSelected
-                  ? tokens.primary.withValues(alpha: 0.1)
-                  : Colors.transparent,
-              child: rowContent,
-            ),
-          )
-        : (tokens.isLiquidGlass
-            ? GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: widget.onTap,
-                onLongPress: widget.onLongPress,
-                child: LiquidGlassSurface(
-                  borderRadius: BorderRadius.circular(18),
-                  blurSigma: 18,
-                  tintColor: widget.isSelected ? tokens.primary : null,
-                  tintOpacity: widget.isSelected
-                      ? (tokens.isDark ? 0.35 : 0.25)
-                      : (tokens.isDark ? 0.40 : 0.64),
-                  child: rowContent,
-                ),
-              )
-            : Card(
+    final interactive = MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: widget.isIOS
+          ? GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: widget.onTap,
+              onLongPress: widget.onLongPress,
+              child: Container(
                 color: widget.isSelected
-                    ? Theme.of(context).colorScheme.primaryContainer.withValues(
-                          alpha: 0.45,
-                        )
-                    : tokens.cardSurface,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  side: widget.isSelected
-                      ? BorderSide(color: tokens.primary, width: 1.5)
-                      : BorderSide(
-                          color: tokens.divider.withValues(alpha: 0.35),
-                          width: 0.6,
-                        ),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
+                    ? tokens.primary.withValues(alpha: 0.1)
+                    : (_hovered
+                        ? tokens.textPrimary.withValues(alpha: 0.035)
+                        : Colors.transparent),
+                child: rowContent,
+              ),
+            )
+          : (tokens.isLiquidGlass
+              ? GestureDetector(
+                  behavior: HitTestBehavior.opaque,
                   onTap: widget.onTap,
                   onLongPress: widget.onLongPress,
-                  child: rowContent,
-                ),
-              ));
+                  child: LiquidGlassSurface(
+                    borderRadius: BorderRadius.circular(18),
+                    blurSigma: 18,
+                    tintColor: widget.isSelected ? tokens.primary : null,
+                    tintOpacity: widget.isSelected
+                        ? (tokens.isDark ? 0.35 : 0.25)
+                        : (_hovered
+                            ? (tokens.isDark ? 0.48 : 0.74)
+                            : (tokens.isDark ? 0.40 : 0.64)),
+                    child: rowContent,
+                  ),
+                )
+              : Card(
+                  color: widget.isSelected
+                      ? Theme.of(context).colorScheme.primaryContainer.withValues(
+                            alpha: 0.45,
+                          )
+                      : tokens.cardSurface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: widget.isSelected
+                        ? BorderSide(color: tokens.primary, width: 1.5)
+                        : BorderSide(
+                            color: tokens.divider.withValues(alpha: 0.35),
+                            width: 0.6,
+                          ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: widget.onTap,
+                    onLongPress: widget.onLongPress,
+                    child: rowContent,
+                  ),
+                )),
+    );
 
     if (widget.selectionMode) {
       return interactive;

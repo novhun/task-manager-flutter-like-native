@@ -1,25 +1,31 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../app/platform_adaptive.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/liquid_glass.dart';
+import '../../models/app_settings.dart';
 import '../../models/task_item.dart';
+import '../../models/task_list.dart';
 import '../../state/task_manager_controller.dart';
 import '../widgets/adaptive_action_pill.dart';
+import '../widgets/desktop_chrome.dart';
 import '../widgets/quick_add_sheet.dart';
 import 'focus_timer_sheet.dart';
 import 'insights_screen.dart';
+import 'list_detail_screen.dart';
 import 'lists_screen.dart';
 import 'settings_screen.dart';
 import 'task_editor_sheet.dart';
 import 'today_screen.dart';
 import 'upcoming_screen.dart';
 
-/// Root 4-tab navigation shell adapting natively between:
-/// - iOS: `CupertinoTabScaffold` with translucent `CupertinoTabBar`
-/// - Android: Material 3 `Scaffold` with `NavigationBar` and `FloatingActionButton.extended`
+/// Root responsive navigation shell adapting natively between:
+/// - Desktop & Tablet (>= 720px / macOS / Windows): collapsible sidebar + master-detail pane
+/// - iOS Phone: `CupertinoTabScaffold` or Liquid Glass capsule dock
+/// - Android Phone: Material 3 `Scaffold` with `NavigationBar` + FAB or Liquid Glass dock
 class HomeShell extends StatefulWidget {
   const HomeShell({
     super.key,
@@ -34,6 +40,37 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _selectedIndex = 0;
+  SmartViewType? _activeSmartView;
+  TaskList? _activeList;
+  bool? _userCollapsedSidebar;
+
+  void _selectTab(int index, TaskManagerController controller) {
+    AdaptivePlatform.selectionHaptic(controller);
+    setState(() {
+      _selectedIndex = index;
+      _activeSmartView = null;
+      _activeList = null;
+    });
+  }
+
+  void _openSmartViewDesktop(
+    SmartViewType view,
+    TaskManagerController controller,
+  ) {
+    AdaptivePlatform.selectionHaptic(controller);
+    setState(() {
+      _activeSmartView = view;
+      _activeList = null;
+    });
+  }
+
+  void _openListDesktop(TaskList list, TaskManagerController controller) {
+    AdaptivePlatform.selectionHaptic(controller);
+    setState(() {
+      _activeList = list;
+      _activeSmartView = null;
+    });
+  }
 
   void _openQuickAdd(
     TaskManagerController controller, {
@@ -47,7 +84,9 @@ class _HomeShellState extends State<HomeShell> {
       builder: (_) => QuickAddSheet(
         isIOS: widget.isIOS,
         controller: controller,
+        initialListId: _activeList?.id,
         initialDueAt: initialDueAt ?? (_selectedIndex == 0 ? today : null),
+        initialFlagged: _activeSmartView == SmartViewType.flagged,
         onOpenFullEditor: (draft) => _openTaskEditor(controller, draft),
       ),
     );
@@ -81,12 +120,12 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   void _openSettings() {
-    if (widget.isIOS) {
+    if (widget.isIOS || DesktopUiScope.isDesktopOf(context)) {
       AdaptivePlatform.showModalSheet<void>(
         context: context,
-        isIOS: true,
+        isIOS: widget.isIOS,
         fullHeight: true,
-        builder: (_) => const SettingsScreen(isIOS: true),
+        builder: (_) => SettingsScreen(isIOS: widget.isIOS),
       );
     } else {
       AdaptivePlatform.pushPage<void>(
@@ -97,7 +136,11 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
-  Widget _buildTab(int index, TaskManagerController controller) {
+  Widget _buildTab(
+    int index,
+    TaskManagerController controller, {
+    bool useSidebar = false,
+  }) {
     switch (index) {
       case 0:
         return TodayScreen(
@@ -112,6 +155,12 @@ class _HomeShellState extends State<HomeShell> {
           isIOS: widget.isIOS,
           onOpenQuickAdd: () => _openQuickAdd(controller),
           onOpenSettings: _openSettings,
+          onSelectSmartView: useSidebar
+              ? (v) => _openSmartViewDesktop(v, controller)
+              : null,
+          onSelectList: useSidebar
+              ? (l) => _openListDesktop(l, controller)
+              : null,
         );
       case 2:
         return UpcomingScreen(
@@ -211,6 +260,161 @@ class _HomeShellState extends State<HomeShell> {
             : Icons.insights_rounded,
       ),
     ];
+
+    if (ResponsiveLayout.useSidebar(context)) {
+      final liveActiveList = _activeList == null
+          ? null
+          : controller.findList(_activeList!.id);
+      final activeSmartView = _activeSmartView;
+      final hasDetailView = activeSmartView != null || liveActiveList != null;
+      final autoCompact = ResponsiveLayout.isCompactSidebarWidth(context);
+      final collapsed = _userCollapsedSidebar ?? autoCompact;
+      final useMeta = widget.isIOS;
+
+      final sidebarDestinations = [
+        for (final item in dockItems)
+          DesktopNavDestination(
+            label: item.label,
+            icon: item.icon,
+            activeIcon: item.activeIcon,
+            badgeCount: item.badgeCount,
+          ),
+      ];
+
+      final splitContent = DesktopBackdrop(
+        isIOS: widget.isIOS,
+        child: Row(
+          children: [
+            DesktopNavigationSidebar(
+              isIOS: widget.isIOS,
+              destinations: sidebarDestinations,
+              selectedIndex: _selectedIndex,
+              selectedSmartView: activeSmartView,
+              selectedListId: liveActiveList?.id,
+              lists: controller.lists,
+              countForSmartView: controller.countForSmartView,
+              openCountForList: controller.openCountForList,
+              collapsed: collapsed,
+              onToggleCollapse: () => setState(() {
+                _userCollapsedSidebar = !collapsed;
+              }),
+              onSelectTab: (idx) => _selectTab(idx, controller),
+              onCreateTask: () => _openQuickAdd(controller),
+              onOpenSmartView: (v) => _openSmartViewDesktop(v, controller),
+              onOpenList: (l) => _openListDesktop(l, controller),
+              onOpenFocusTimer: () => _openFocusTimer(controller),
+              onOpenSettings: _openSettings,
+            ),
+            Expanded(
+              child: Stack(
+                children: [
+                  if (hasDetailView)
+                    ListDetailScreen(
+                      key: ValueKey(
+                        activeSmartView?.name ?? liveActiveList?.id,
+                      ),
+                      isIOS: widget.isIOS,
+                      smartView: activeSmartView,
+                      taskList: liveActiveList,
+                      embeddedDesktop: true,
+                      onCloseEmbedded: () => setState(() {
+                        _activeSmartView = null;
+                        _activeList = null;
+                      }),
+                    )
+                  else
+                    IndexedStack(
+                      index: _selectedIndex,
+                      children: [
+                        for (var i = 0; i < 4; i++)
+                          _buildTab(i, controller, useSidebar: true),
+                      ],
+                    ),
+                  if (!hasDetailView && controller.pendingUndo != null)
+                    Positioned(
+                      left: 24,
+                      right: 24,
+                      bottom: 18,
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 520),
+                          child: AdaptiveUndoBanner(
+                            isIOS: widget.isIOS,
+                            undoAction: controller.pendingUndo,
+                            onUndo: controller.performUndo,
+                            onDismiss: controller.dismissUndo,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+
+      final shellBody = widget.isIOS
+          ? CupertinoPageScaffold(
+              backgroundColor: Colors.transparent,
+              child: Material(
+                type: MaterialType.transparency,
+                child: splitContent,
+              ),
+            )
+          : Scaffold(
+              backgroundColor: Colors.transparent,
+              body: splitContent,
+            );
+
+      return CallbackShortcuts(
+        bindings: {
+          SingleActivator(
+            LogicalKeyboardKey.keyN,
+            meta: useMeta,
+            control: !useMeta,
+          ): () => _openQuickAdd(controller),
+          SingleActivator(
+            LogicalKeyboardKey.digit1,
+            meta: useMeta,
+            control: !useMeta,
+          ): () => _selectTab(0, controller),
+          SingleActivator(
+            LogicalKeyboardKey.digit2,
+            meta: useMeta,
+            control: !useMeta,
+          ): () => _selectTab(1, controller),
+          SingleActivator(
+            LogicalKeyboardKey.digit3,
+            meta: useMeta,
+            control: !useMeta,
+          ): () => _selectTab(2, controller),
+          SingleActivator(
+            LogicalKeyboardKey.digit4,
+            meta: useMeta,
+            control: !useMeta,
+          ): () => _selectTab(3, controller),
+          SingleActivator(
+            LogicalKeyboardKey.keyT,
+            meta: useMeta,
+            control: !useMeta,
+          ): () => _openFocusTimer(controller),
+          SingleActivator(
+            LogicalKeyboardKey.comma,
+            meta: useMeta,
+            control: !useMeta,
+          ): _openSettings,
+          SingleActivator(
+            LogicalKeyboardKey.keyB,
+            meta: useMeta,
+            control: !useMeta,
+          ): () => setState(() {
+                _userCollapsedSidebar = !collapsed;
+              }),
+        },
+        child: Focus(autofocus: true, child: shellBody),
+      );
+    }
 
     if (widget.isIOS && isGlass) {
       return Stack(

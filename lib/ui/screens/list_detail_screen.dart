@@ -14,6 +14,7 @@ import '../../models/task_tag.dart';
 import '../../state/task_manager_controller.dart';
 import '../widgets/adaptive_action_pill.dart';
 import '../widgets/adaptive_controls.dart';
+import '../widgets/desktop_chrome.dart';
 import '../widgets/empty_state_view.dart';
 import '../widgets/quick_add_sheet.dart';
 import '../widgets/task_list_section.dart';
@@ -30,12 +31,16 @@ class ListDetailScreen extends StatefulWidget {
     this.smartView,
     this.taskList,
     this.tag,
+    this.embeddedDesktop = false,
+    this.onCloseEmbedded,
   }) : assert(smartView != null || taskList != null || tag != null);
 
   final bool isIOS;
   final SmartViewType? smartView;
   final TaskList? taskList;
   final TaskTag? tag;
+  final bool embeddedDesktop;
+  final VoidCallback? onCloseEmbedded;
 
   @override
   State<ListDetailScreen> createState() => _ListDetailScreenState();
@@ -266,6 +271,15 @@ class _ListDetailScreenState extends State<ListDetailScreen> {
     final tasks = _resolveTasks(controller);
     final openTasks = tasks.where((t) => !t.isCompleted).toList();
     final doneTasks = tasks.where((t) => t.isCompleted).toList();
+    final useDesktopToolbar =
+        widget.embeddedDesktop || ResponsiveLayout.useDesktopToolbar(context);
+    final hPad = ResponsiveLayout.horizontalPadding(context);
+
+    Widget wrapWidth(Widget child) => wrapDesktopSliverWidth(
+      context: context,
+      maxWidth: 1080,
+      child: child,
+    );
 
     final bodyStack = Stack(
       children: [
@@ -276,7 +290,69 @@ class _ListDetailScreenState extends State<ListDetailScreen> {
                 )
               : null,
           slivers: [
-            if (widget.isIOS)
+            if (useDesktopToolbar)
+              DesktopSliverToolbar(
+                isIOS: widget.isIOS,
+                title: title,
+                subtitle: '${openTasks.length} open',
+                accentColor: accent,
+                leading: widget.onCloseEmbedded != null ||
+                        (!widget.embeddedDesktop && Navigator.canPop(context))
+                    ? LiquidGlassIconButton(
+                        isIOS: widget.isIOS,
+                        icon: widget.isIOS
+                            ? CupertinoIcons.chevron_back
+                            : Icons.arrow_back_rounded,
+                        tooltip: 'Back',
+                        onTap: widget.onCloseEmbedded ??
+                            () => Navigator.of(context).pop(),
+                      )
+                    : null,
+                actions: [
+                  if (controller.selectionMode)
+                    CupertinoButton(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      onPressed: controller.exitSelectionMode,
+                      child: const Text('Done Selection'),
+                    )
+                  else ...[
+                    LiquidGlassIconButton(
+                      isIOS: widget.isIOS,
+                      icon: controller.showCompleted
+                          ? (widget.isIOS
+                                ? CupertinoIcons.eye
+                                : Icons.visibility_rounded)
+                          : (widget.isIOS
+                                ? CupertinoIcons.eye_slash
+                                : Icons.visibility_off_outlined),
+                      tooltip: controller.showCompleted
+                          ? 'Hide completed'
+                          : 'Show completed',
+                      onTap: () => controller.setShowCompleted(
+                        !controller.showCompleted,
+                      ),
+                    ),
+                    LiquidGlassIconButton(
+                      isIOS: widget.isIOS,
+                      icon: widget.isIOS
+                          ? CupertinoIcons.plus
+                          : Icons.add_rounded,
+                      iconColor: accent,
+                      tooltip: 'New Task',
+                      onTap: () => _openQuickAdd(controller),
+                    ),
+                    LiquidGlassIconButton(
+                      isIOS: widget.isIOS,
+                      icon: widget.isIOS
+                          ? CupertinoIcons.ellipsis_circle
+                          : Icons.more_vert_rounded,
+                      tooltip: 'List Actions',
+                      onTap: () => _showSortAndActions(controller, tasks),
+                    ),
+                  ],
+                ],
+              )
+            else if (widget.isIOS)
               CupertinoSliverNavigationBar(
                 largeTitle: Text(title, style: TextStyle(color: accent)),
                 backgroundColor: tokens.isLiquidGlass
@@ -356,50 +432,57 @@ class _ListDetailScreenState extends State<ListDetailScreen> {
 
             // Search & Priority Filter Bar
             SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-                child: Column(
-                  children: [
-                    AdaptiveSearchInput(
-                      isIOS: widget.isIOS,
-                      controller: _searchController,
-                      onChanged: (q) => setState(() => _localQuery = q),
-                    ),
-                    const SizedBox(height: 10),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          _FilterPill(
-                            isIOS: widget.isIOS,
-                            label: 'All Priorities',
-                            selected: _priorityFilter == null,
-                            color: accent,
-                            onTap: () => setState(() => _priorityFilter = null),
-                          ),
-                          for (final p in [
-                            TaskPriority.urgent,
-                            TaskPriority.high,
-                            TaskPriority.medium,
-                            TaskPriority.low,
-                          ]) ...[
-                            const SizedBox(width: 8),
+              child: wrapWidth(
+                Padding(
+                  padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      AdaptiveSearchInput(
+                        isIOS: widget.isIOS,
+                        controller: _searchController,
+                        onChanged: (q) => setState(() => _localQuery = q),
+                      ),
+                      const SizedBox(height: 10),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
                             _FilterPill(
                               isIOS: widget.isIOS,
-                              icon: AppIcons.forPriority(p, isIOS: widget.isIOS),
-                              label: p.label,
-                              selected: _priorityFilter == p,
-                              color: p.color(isDark: tokens.isDark),
-                              onTap: () => setState(
-                                () => _priorityFilter =
-                                    _priorityFilter == p ? null : p,
-                              ),
+                              label: 'All Priorities',
+                              selected: _priorityFilter == null,
+                              color: accent,
+                              onTap: () =>
+                                  setState(() => _priorityFilter = null),
                             ),
+                            for (final p in [
+                              TaskPriority.urgent,
+                              TaskPriority.high,
+                              TaskPriority.medium,
+                              TaskPriority.low,
+                            ]) ...[
+                              const SizedBox(width: 8),
+                              _FilterPill(
+                                isIOS: widget.isIOS,
+                                icon: AppIcons.forPriority(
+                                  p,
+                                  isIOS: widget.isIOS,
+                                ),
+                                label: p.label,
+                                selected: _priorityFilter == p,
+                                color: p.color(isDark: tokens.isDark),
+                                onTap: () => setState(
+                                  () => _priorityFilter =
+                                      _priorityFilter == p ? null : p,
+                                ),
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -433,43 +516,53 @@ class _ListDetailScreenState extends State<ListDetailScreen> {
             else ...[
               if (openTasks.isNotEmpty) ...[
                 SliverToBoxAdapter(
-                  child: AdaptiveSectionHeader(
-                    isIOS: widget.isIOS,
-                    title: 'Open (${openTasks.length})',
+                  child: wrapWidth(
+                    AdaptiveSectionHeader(
+                      isIOS: widget.isIOS,
+                      title: 'Open (${openTasks.length})',
+                    ),
                   ),
                 ),
                 SliverToBoxAdapter(
-                  child: TaskListSection(
-                    isIOS: widget.isIOS,
-                    controller: controller,
-                    tasks: openTasks,
-                    showListBadge: widget.taskList == null,
-                    onOpenTask: (t) => _openFullEditor(controller, t),
-                    onStartFocus: (t) => _openFocus(controller, t),
+                  child: wrapWidth(
+                    TaskListSection(
+                      isIOS: widget.isIOS,
+                      controller: controller,
+                      tasks: openTasks,
+                      showListBadge: widget.taskList == null,
+                      onOpenTask: (t) => _openFullEditor(controller, t),
+                      onStartFocus: (t) => _openFocus(controller, t),
+                    ),
                   ),
                 ),
               ],
               if (doneTasks.isNotEmpty) ...[
                 SliverToBoxAdapter(
-                  child: AdaptiveSectionHeader(
-                    isIOS: widget.isIOS,
-                    title: 'Completed (${doneTasks.length})',
+                  child: wrapWidth(
+                    AdaptiveSectionHeader(
+                      isIOS: widget.isIOS,
+                      title: 'Completed (${doneTasks.length})',
+                    ),
                   ),
                 ),
                 SliverToBoxAdapter(
-                  child: TaskListSection(
-                    isIOS: widget.isIOS,
-                    controller: controller,
-                    tasks: doneTasks,
-                    showListBadge: widget.taskList == null,
-                    onOpenTask: (t) => _openFullEditor(controller, t),
-                    onStartFocus: (t) => _openFocus(controller, t),
+                  child: wrapWidth(
+                    TaskListSection(
+                      isIOS: widget.isIOS,
+                      controller: controller,
+                      tasks: doneTasks,
+                      showListBadge: widget.taskList == null,
+                      onOpenTask: (t) => _openFullEditor(controller, t),
+                      onStartFocus: (t) => _openFocus(controller, t),
+                    ),
                   ),
                 ),
               ],
             ],
 
-            const SliverToBoxAdapter(child: SizedBox(height: 110)),
+            SliverToBoxAdapter(
+              child: SizedBox(height: useDesktopToolbar ? 72 : 110),
+            ),
           ],
         ),
 
@@ -480,30 +573,39 @@ class _ListDetailScreenState extends State<ListDetailScreen> {
           bottom: 16,
           child: SafeArea(
             top: false,
-            child: controller.selectionMode
-                ? _BatchActionBar(
-                    isIOS: widget.isIOS,
-                    selectedCount: controller.selectedCount,
-                    onComplete: controller.completeSelectedTasks,
-                    onMove: () => _batchMove(controller),
-                    onRescheduleToday: () {
-                      final now = DateTime.now();
-                      controller.rescheduleSelectedTasks(
-                        DateTime(now.year, now.month, now.day),
-                      );
-                    },
-                    onDelete: controller.deleteSelectedTasks,
-                  )
-                : AdaptiveUndoBanner(
-                    isIOS: widget.isIOS,
-                    undoAction: controller.pendingUndo,
-                    onUndo: controller.performUndo,
-                    onDismiss: controller.dismissUndo,
-                  ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: controller.selectionMode
+                    ? _BatchActionBar(
+                        isIOS: widget.isIOS,
+                        selectedCount: controller.selectedCount,
+                        onComplete: controller.completeSelectedTasks,
+                        onMove: () => _batchMove(controller),
+                        onRescheduleToday: () {
+                          final now = DateTime.now();
+                          controller.rescheduleSelectedTasks(
+                            DateTime(now.year, now.month, now.day),
+                          );
+                        },
+                        onDelete: controller.deleteSelectedTasks,
+                      )
+                    : AdaptiveUndoBanner(
+                        isIOS: widget.isIOS,
+                        undoAction: controller.pendingUndo,
+                        onUndo: controller.performUndo,
+                        onDismiss: controller.dismissUndo,
+                      ),
+              ),
+            ),
           ),
         ),
       ],
     );
+
+    if (widget.embeddedDesktop) {
+      return bodyStack;
+    }
 
     if (widget.isIOS) {
       return CupertinoPageScaffold(

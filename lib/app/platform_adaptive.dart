@@ -194,9 +194,12 @@ class AdaptivePlatform {
         pageBuilder: (ctx, animation, secondaryAnimation) {
           final tokens = AdaptiveColorTokens.of(ctx, isIOS: isIOS);
           final size = MediaQuery.sizeOf(ctx);
-          final maxWidth = (size.width - 32).clamp(320.0, 560.0);
+          final maxWidth = (size.width - 32).clamp(
+            320.0,
+            fullHeight ? 620.0 : 540.0,
+          );
           final maxHeight =
-              (size.height * (fullHeight ? 0.88 : 0.78)).clamp(360.0, 740.0);
+              (size.height * (fullHeight ? 0.88 : 0.78)).clamp(360.0, 760.0);
           final radius = BorderRadius.circular(isWindows ? 12 : 20);
 
           final inner = SizedBox(
@@ -392,6 +395,96 @@ class AdaptivePlatform {
     String? message,
     required List<AdaptiveSheetAction> actions,
   }) async {
+    final isDesktop = DesktopUiScope.isDesktopOf(context);
+    if (isDesktop) {
+      await showModalSheet<void>(
+        context: context,
+        isIOS: isIOS,
+        builder: (ctx) {
+          final tokens = AdaptiveColorTokens.of(ctx, isIOS: isIOS);
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (title != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w700,
+                        color: tokens.textPrimary,
+                        decoration: TextDecoration.none,
+                      ),
+                    ),
+                  ),
+                if (message != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      message,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: tokens.textSecondary,
+                        decoration: TextDecoration.none,
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 6),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final action in actions)
+                          _DesktopActionRow(
+                            isIOS: isIOS,
+                            action: action,
+                            tokens: tokens,
+                            onTap: () {
+                              Navigator.of(ctx).pop();
+                              action.onPressed();
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (isIOS)
+                  CupertinoButton(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    color: tokens.elevatedSurface,
+                    borderRadius: BorderRadius.circular(10),
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: Text(
+                      'Cancel',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: tokens.textPrimary,
+                      ),
+                    ),
+                  )
+                else
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      child: const Text('Cancel'),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      );
+      return;
+    }
+
     if (isIOS) {
       await showCupertinoModalPopup<void>(
         context: context,
@@ -490,12 +583,12 @@ class AdaptivePlatform {
     }
 
     var selected = clampedInitial;
-    final confirmed = await showCupertinoModalPopup<bool>(
-      context: context,
-      builder: (ctx) {
-        final tokens = AdaptiveColorTokens.of(ctx, isIOS: true);
-        return Container(
-          height: 320,
+    final isDesktop = DesktopUiScope.isDesktopOf(context);
+    Widget buildCupertinoPicker(BuildContext ctx) {
+      final tokens = AdaptiveColorTokens.of(ctx, isIOS: true);
+      return SizedBox(
+        height: 320,
+        child: Container(
           color: tokens.cardSurface,
           child: SafeArea(
             top: false,
@@ -546,9 +639,20 @@ class AdaptivePlatform {
               ],
             ),
           ),
-        );
-      },
-    );
+        ),
+      );
+    }
+
+    final confirmed = isDesktop
+        ? await showModalSheet<bool>(
+            context: context,
+            isIOS: true,
+            builder: buildCupertinoPicker,
+          )
+        : await showCupertinoModalPopup<bool>(
+            context: context,
+            builder: buildCupertinoPicker,
+          );
 
     if (confirmed == true) {
       return DateTime(selected.year, selected.month, selected.day);
@@ -577,12 +681,12 @@ class AdaptivePlatform {
       initialTime.minute,
     );
 
-    final confirmed = await showCupertinoModalPopup<bool>(
-      context: context,
-      builder: (ctx) {
-        final tokens = AdaptiveColorTokens.of(ctx, isIOS: true);
-        return Container(
-          height: 300,
+    final isDesktop = DesktopUiScope.isDesktopOf(context);
+    Widget buildTimePicker(BuildContext ctx) {
+      final tokens = AdaptiveColorTokens.of(ctx, isIOS: true);
+      return SizedBox(
+        height: 300,
+        child: Container(
           color: tokens.cardSurface,
           child: SafeArea(
             top: false,
@@ -631,13 +735,95 @@ class AdaptivePlatform {
               ],
             ),
           ),
-        );
-      },
-    );
+        ),
+      );
+    }
+
+    final confirmed = isDesktop
+        ? await showModalSheet<bool>(
+            context: context,
+            isIOS: true,
+            builder: buildTimePicker,
+          )
+        : await showCupertinoModalPopup<bool>(
+            context: context,
+            builder: buildTimePicker,
+          );
 
     if (confirmed == true) {
       return TimeOfDay(hour: selected.hour, minute: selected.minute);
     }
     return null;
+  }
+}
+
+class _DesktopActionRow extends StatefulWidget {
+  const _DesktopActionRow({
+    required this.isIOS,
+    required this.action,
+    required this.tokens,
+    required this.onTap,
+  });
+
+  final bool isIOS;
+  final AdaptiveSheetAction action;
+  final AdaptiveColorTokens tokens;
+  final VoidCallback onTap;
+
+  @override
+  State<_DesktopActionRow> createState() => _DesktopActionRowState();
+}
+
+class _DesktopActionRowState extends State<_DesktopActionRow> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = widget.isIOS
+        ? (widget.action.cupertinoIcon ?? widget.action.materialIcon)
+        : (widget.action.materialIcon ?? widget.action.cupertinoIcon);
+    final fg = widget.action.isDestructive
+        ? widget.tokens.danger
+        : widget.tokens.textPrimary;
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: _hovered
+                ? widget.tokens.textPrimary.withValues(alpha: 0.07)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(widget.isIOS ? 10 : 8),
+          ),
+          child: Row(
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 18, color: fg),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: Text(
+                  widget.action.label,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: widget.action.isDestructive
+                        ? FontWeight.w600
+                        : FontWeight.w500,
+                    color: fg,
+                    decoration: TextDecoration.none,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

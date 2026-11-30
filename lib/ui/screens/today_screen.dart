@@ -9,6 +9,7 @@ import '../../app/theme/liquid_glass.dart';
 import '../../models/task_item.dart';
 import '../../state/task_manager_controller.dart';
 import '../widgets/adaptive_controls.dart';
+import '../widgets/desktop_chrome.dart';
 import '../widgets/empty_state_view.dart';
 import '../widgets/task_list_section.dart';
 
@@ -113,13 +114,52 @@ class _TodayScreenState extends State<TodayScreen> {
     final doneToday = controller.completedTodayCount;
     final goal = controller.settings.dailyGoalCount;
     final progress = goal <= 0 ? 0.0 : (doneToday / goal).clamp(0.0, 1.0);
+    final useDesktopToolbar = ResponsiveLayout.useDesktopToolbar(context);
+    final hPad = ResponsiveLayout.horizontalPadding(context);
+
+    Widget wrapWidth(Widget child) => wrapDesktopSliverWidth(
+      context: context,
+      maxWidth: 1080,
+      child: child,
+    );
 
     return CustomScrollView(
       physics: widget.isIOS
           ? const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics())
           : null,
       slivers: [
-        if (widget.isIOS)
+        if (useDesktopToolbar)
+          DesktopSliverToolbar(
+            isIOS: widget.isIOS,
+            title: 'Today',
+            subtitle:
+                '${overdueTasks.length + dueTodayTasks.length} remaining',
+            actions: [
+              LiquidGlassIconButton(
+                isIOS: widget.isIOS,
+                icon: widget.isIOS
+                    ? CupertinoIcons.timer
+                    : Icons.timer_outlined,
+                tooltip: 'Focus Timer',
+                onTap: () => widget.onOpenFocusTimer(null),
+              ),
+              LiquidGlassIconButton(
+                isIOS: widget.isIOS,
+                icon: widget.isIOS ? CupertinoIcons.plus : Icons.add_rounded,
+                tooltip: 'New Task',
+                onTap: widget.onOpenQuickAdd,
+              ),
+              LiquidGlassIconButton(
+                isIOS: widget.isIOS,
+                icon: widget.isIOS
+                    ? CupertinoIcons.gear_alt
+                    : Icons.settings_outlined,
+                tooltip: 'Settings',
+                onTap: widget.onOpenSettings,
+              ),
+            ],
+          )
+        else if (widget.isIOS)
           CupertinoSliverNavigationBar(
             largeTitle: const Text('Today'),
             backgroundColor: tokens.isLiquidGlass
@@ -180,30 +220,61 @@ class _TodayScreenState extends State<TodayScreen> {
 
         // Date, Search & Daily Summary Card
         SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                AdaptiveSearchInput(
-                  isIOS: widget.isIOS,
-                  controller: _searchController,
-                  onChanged: (value) => setState(() => _query = value),
-                ),
-                const SizedBox(height: 12),
-                if (!isSearching)
-                  _DailyHeroCard(
+          child: wrapWidth(
+            Padding(
+              padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 6),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final wideHero = constraints.maxWidth >= 720;
+                  final heroCard = _DailyHeroCard(
                     isIOS: widget.isIOS,
                     greeting: _greeting(now),
                     dateLabel: DateFormat('EEEE, MMM d').format(now),
                     completedToday: doneToday,
                     dailyGoal: goal,
-                    openTodayCount: overdueTasks.length + dueTodayTasks.length,
+                    openTodayCount:
+                        overdueTasks.length + dueTodayTasks.length,
                     streakDays: controller.currentStreakDays,
                     progress: progress,
                     onStartFocus: () => widget.onOpenFocusTimer(null),
-                  ),
-              ],
+                  );
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      AdaptiveSearchInput(
+                        isIOS: widget.isIOS,
+                        controller: _searchController,
+                        onChanged: (value) => setState(() => _query = value),
+                      ),
+                      const SizedBox(height: 12),
+                      if (!isSearching)
+                        wideHero
+                            ? IntrinsicHeight(
+                                child: Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Expanded(flex: 3, child: heroCard),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      flex: 2,
+                                      child: _TodayOverviewMetricsCard(
+                                        isIOS: widget.isIOS,
+                                        overdueCount: overdueTasks.length,
+                                        dueTodayCount: dueTodayTasks.length,
+                                        flaggedCount: controller.flaggedCount,
+                                        focusMinutesWeek:
+                                            controller.totalFocusMinutesThisWeek,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : heroCard,
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ),
@@ -215,9 +286,11 @@ class _TodayScreenState extends State<TodayScreen> {
           )
         else if (isSearching) ...[
           SliverToBoxAdapter(
-            child: AdaptiveSectionHeader(
-              isIOS: widget.isIOS,
-              title: 'Search Results (${searchResults.length})',
+            child: wrapWidth(
+              AdaptiveSectionHeader(
+                isIOS: widget.isIOS,
+                title: 'Search Results (${searchResults.length})',
+              ),
             ),
           ),
           if (searchResults.isEmpty)
@@ -234,12 +307,14 @@ class _TodayScreenState extends State<TodayScreen> {
             )
           else
             SliverToBoxAdapter(
-              child: TaskListSection(
-                isIOS: widget.isIOS,
-                controller: controller,
-                tasks: searchResults,
-                onOpenTask: widget.onOpenTaskEditor,
-                onStartFocus: (t) => widget.onOpenFocusTimer(t),
+              child: wrapWidth(
+                TaskListSection(
+                  isIOS: widget.isIOS,
+                  controller: controller,
+                  tasks: searchResults,
+                  onOpenTask: widget.onOpenTaskEditor,
+                  onStartFocus: (t) => widget.onOpenFocusTimer(t),
+                ),
               ),
             ),
         ] else if (overdueTasks.isEmpty &&
@@ -262,73 +337,86 @@ class _TodayScreenState extends State<TodayScreen> {
         else ...[
           if (overdueTasks.isNotEmpty) ...[
             SliverToBoxAdapter(
-              child: AdaptiveSectionHeader(
-                isIOS: widget.isIOS,
-                title: 'Overdue (${overdueTasks.length})',
-                accentColor: tokens.danger,
-                trailing: GestureDetector(
-                  onTap: () => _rescheduleAllOverdue(controller, overdueTasks),
-                  child: Text(
-                    'Move to Today',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: tokens.primary,
-                      decoration: TextDecoration.none,
+              child: wrapWidth(
+                AdaptiveSectionHeader(
+                  isIOS: widget.isIOS,
+                  title: 'Overdue (${overdueTasks.length})',
+                  accentColor: tokens.danger,
+                  trailing: GestureDetector(
+                    onTap: () =>
+                        _rescheduleAllOverdue(controller, overdueTasks),
+                    child: Text(
+                      'Move to Today',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: tokens.primary,
+                        decoration: TextDecoration.none,
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
             SliverToBoxAdapter(
-              child: TaskListSection(
-                isIOS: widget.isIOS,
-                controller: controller,
-                tasks: overdueTasks,
-                onOpenTask: widget.onOpenTaskEditor,
-                onStartFocus: (t) => widget.onOpenFocusTimer(t),
+              child: wrapWidth(
+                TaskListSection(
+                  isIOS: widget.isIOS,
+                  controller: controller,
+                  tasks: overdueTasks,
+                  onOpenTask: widget.onOpenTaskEditor,
+                  onStartFocus: (t) => widget.onOpenFocusTimer(t),
+                ),
               ),
             ),
           ],
 
           if (dueTodayTasks.isNotEmpty) ...[
             SliverToBoxAdapter(
-              child: AdaptiveSectionHeader(
-                isIOS: widget.isIOS,
-                title: 'Today (${dueTodayTasks.length})',
+              child: wrapWidth(
+                AdaptiveSectionHeader(
+                  isIOS: widget.isIOS,
+                  title: 'Today (${dueTodayTasks.length})',
+                ),
               ),
             ),
             SliverToBoxAdapter(
-              child: TaskListSection(
-                isIOS: widget.isIOS,
-                controller: controller,
-                tasks: dueTodayTasks,
-                onOpenTask: widget.onOpenTaskEditor,
-                onStartFocus: (t) => widget.onOpenFocusTimer(t),
+              child: wrapWidth(
+                TaskListSection(
+                  isIOS: widget.isIOS,
+                  controller: controller,
+                  tasks: dueTodayTasks,
+                  onOpenTask: widget.onOpenTaskEditor,
+                  onStartFocus: (t) => widget.onOpenFocusTimer(t),
+                ),
               ),
             ),
           ],
 
           if (completedTodayTasks.isNotEmpty) ...[
             SliverToBoxAdapter(
-              child: AdaptiveSectionHeader(
-                isIOS: widget.isIOS,
-                title: 'Completed Today (${completedTodayTasks.length})',
+              child: wrapWidth(
+                AdaptiveSectionHeader(
+                  isIOS: widget.isIOS,
+                  title: 'Completed Today (${completedTodayTasks.length})',
+                ),
               ),
             ),
             SliverToBoxAdapter(
-              child: TaskListSection(
-                isIOS: widget.isIOS,
-                controller: controller,
-                tasks: completedTodayTasks,
-                onOpenTask: widget.onOpenTaskEditor,
-                onStartFocus: (t) => widget.onOpenFocusTimer(t),
+              child: wrapWidth(
+                TaskListSection(
+                  isIOS: widget.isIOS,
+                  controller: controller,
+                  tasks: completedTodayTasks,
+                  onOpenTask: widget.onOpenTaskEditor,
+                  onStartFocus: (t) => widget.onOpenFocusTimer(t),
+                ),
               ),
             ),
           ],
         ],
 
-        const SliverToBoxAdapter(child: SizedBox(height: 110)),
+        SliverToBoxAdapter(child: SizedBox(height: useDesktopToolbar ? 36 : 110)),
       ],
     );
   }
@@ -519,6 +607,136 @@ class _DailyHeroCard extends StatelessWidget {
               ),
       ),
       child: innerColumn,
+    );
+  }
+}
+
+class _TodayOverviewMetricsCard extends StatelessWidget {
+  const _TodayOverviewMetricsCard({
+    required this.isIOS,
+    required this.overdueCount,
+    required this.dueTodayCount,
+    required this.flaggedCount,
+    required this.focusMinutesWeek,
+  });
+
+  final bool isIOS;
+  final int overdueCount;
+  final int dueTodayCount;
+  final int flaggedCount;
+  final int focusMinutesWeek;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AdaptiveColorTokens.of(context, isIOS: isIOS);
+    final items = [
+      (
+        label: 'Due Today',
+        value: '$dueTodayCount',
+        color: tokens.primary,
+      ),
+      (
+        label: 'Overdue',
+        value: '$overdueCount',
+        color: overdueCount > 0 ? tokens.danger : tokens.textSecondary,
+      ),
+      (
+        label: 'Flagged',
+        value: '$flaggedCount',
+        color: tokens.warning,
+      ),
+      (
+        label: '7d Focus',
+        value: TaskFormatters.formatDurationMinutes(focusMinutesWeek),
+        color: tokens.success,
+      ),
+    ];
+
+    final grid = Column(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Row(
+          children: [
+            Expanded(child: _metricCell(tokens, items[0])),
+            const SizedBox(width: 10),
+            Expanded(child: _metricCell(tokens, items[1])),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(child: _metricCell(tokens, items[2])),
+            const SizedBox(width: 10),
+            Expanded(child: _metricCell(tokens, items[3])),
+          ],
+        ),
+      ],
+    );
+
+    if (tokens.isLiquidGlass) {
+      return LiquidGlassSurface(
+        borderRadius: BorderRadius.circular(22),
+        blurSigma: 22,
+        tintOpacity: tokens.isDark ? 0.44 : 0.66,
+        padding: const EdgeInsets.all(14),
+        child: grid,
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: tokens.cardSurface,
+        borderRadius: BorderRadius.circular(
+          tokens.isWindows ? 12 : (isIOS ? 14 : 20),
+        ),
+        border: Border.all(
+          color: tokens.divider.withValues(alpha: 0.4),
+          width: 0.8,
+        ),
+      ),
+      child: grid,
+    );
+  }
+
+  Widget _metricCell(
+    AdaptiveColorTokens tokens,
+    ({String label, String value, Color color}) item,
+  ) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: item.color.withValues(alpha: tokens.isDark ? 0.14 : 0.08),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            item.value,
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: item.color,
+              fontFeatures: const [FontFeature.tabularFigures()],
+              decoration: TextDecoration.none,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            item.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: tokens.textSecondary,
+              decoration: TextDecoration.none,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

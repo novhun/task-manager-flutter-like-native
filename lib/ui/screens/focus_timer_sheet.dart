@@ -408,6 +408,7 @@ class _FocusTimerSheetState extends State<FocusTimerSheet> {
       ),
     );
 
+    final isDesktop = DesktopUiScope.isDesktopOf(context);
     if (widget.isIOS) {
       return CupertinoPageScaffold(
         backgroundColor:
@@ -425,7 +426,9 @@ class _FocusTimerSheetState extends State<FocusTimerSheet> {
             child: const Text('Done'),
           ),
         ),
-        child: tokens.isLiquidGlass ? LiquidGlassBackdrop(child: body) : body,
+        child: tokens.isLiquidGlass && !isDesktop
+            ? LiquidGlassBackdrop(child: body)
+            : body,
       );
     }
 
@@ -446,7 +449,9 @@ class _FocusTimerSheetState extends State<FocusTimerSheet> {
           ),
         ),
       ),
-      body: tokens.isLiquidGlass ? LiquidGlassBackdrop(child: body) : body,
+      body: tokens.isLiquidGlass && !isDesktop
+          ? LiquidGlassBackdrop(child: body)
+          : body,
     );
   }
 }
