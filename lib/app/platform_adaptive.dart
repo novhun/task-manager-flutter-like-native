@@ -1,0 +1,473 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../models/app_settings.dart';
+import '../state/task_manager_controller.dart';
+import 'theme/app_colors.dart';
+import 'theme/liquid_glass.dart';
+
+/// An action item for native adaptive action sheets.
+class AdaptiveSheetAction {
+  const AdaptiveSheetAction({
+    required this.label,
+    required this.onPressed,
+    this.cupertinoIcon,
+    this.materialIcon,
+    this.isDestructive = false,
+  });
+
+  final String label;
+  final VoidCallback onPressed;
+  final IconData? cupertinoIcon;
+  final IconData? materialIcon;
+  final bool isDestructive;
+}
+
+/// Platform detection & native OS UI primitives (Cupertino for iOS, Material 3 for Android).
+class AdaptivePlatform {
+  const AdaptivePlatform._();
+
+  static bool isIOS(
+    BuildContext context, {
+    AppPlatformStyle? overrideStyle,
+  }) {
+    if (overrideStyle == AppPlatformStyle.ios) return true;
+    if (overrideStyle == AppPlatformStyle.android) return false;
+    return defaultTargetPlatform == TargetPlatform.iOS;
+  }
+
+  static bool isLiquidGlass({
+    required LiquidGlassStyle glassStyle,
+    required bool isIOS,
+  }) {
+    switch (glassStyle) {
+      case LiquidGlassStyle.on:
+        return true;
+      case LiquidGlassStyle.off:
+        return false;
+      case LiquidGlassStyle.auto:
+        return isIOS;
+    }
+  }
+
+  static Brightness resolveBrightness(
+    BuildContext context,
+    ThemeMode mode,
+  ) {
+    switch (mode) {
+      case ThemeMode.light:
+        return Brightness.light;
+      case ThemeMode.dark:
+        return Brightness.dark;
+      case ThemeMode.system:
+        return MediaQuery.platformBrightnessOf(context);
+    }
+  }
+
+  static void selectionHaptic(TaskManagerController controller) {
+    if (!controller.settings.hapticsEnabled) return;
+    HapticFeedback.selectionClick();
+  }
+
+  static void lightHaptic(TaskManagerController controller) {
+    if (!controller.settings.hapticsEnabled) return;
+    HapticFeedback.lightImpact();
+  }
+
+  static void mediumHaptic(TaskManagerController controller) {
+    if (!controller.settings.hapticsEnabled) return;
+    HapticFeedback.mediumImpact();
+  }
+
+  static Future<T?> pushPage<T>({
+    required BuildContext context,
+    required bool isIOS,
+    required WidgetBuilder builder,
+  }) {
+    return Navigator.of(context).push<T>(
+      isIOS
+          ? CupertinoPageRoute<T>(builder: builder)
+          : MaterialPageRoute<T>(builder: builder),
+    );
+  }
+
+  static Future<T?> showModalSheet<T>({
+    required BuildContext context,
+    required bool isIOS,
+    required WidgetBuilder builder,
+    bool fullHeight = false,
+  }) {
+    if (isIOS) {
+      final isGlass = LiquidGlassScope.isEnabled(context);
+      return showCupertinoModalPopup<T>(
+        context: context,
+        builder: (ctx) {
+          final tokens = AdaptiveColorTokens.of(ctx, isIOS: true);
+          final maxHeight =
+              MediaQuery.sizeOf(ctx).height * (fullHeight ? 0.92 : 0.78);
+          if (isGlass) {
+            return ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxHeight),
+              child: LiquidGlassSurface(
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(26),
+                ),
+                blurSigma: 28,
+                floating: true,
+                tintOpacity: tokens.isDark ? 0.72 : 0.82,
+                child: builder(ctx),
+              ),
+            );
+          }
+          return Container(
+            constraints: BoxConstraints(maxHeight: maxHeight),
+            decoration: BoxDecoration(
+              color: tokens.background,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(18),
+              ),
+            ),
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(18),
+              ),
+              child: builder(ctx),
+            ),
+          );
+        },
+      );
+    }
+
+    return showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (ctx) {
+        final maxHeight =
+            MediaQuery.sizeOf(ctx).height * (fullHeight ? 0.92 : 0.85);
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxHeight),
+          child: builder(ctx),
+        );
+      },
+    );
+  }
+
+  static Future<bool> showConfirmDialog({
+    required BuildContext context,
+    required bool isIOS,
+    required String title,
+    required String message,
+    String confirmLabel = 'Confirm',
+    String cancelLabel = 'Cancel',
+    bool isDestructive = false,
+  }) async {
+    if (isIOS) {
+      final result = await showCupertinoDialog<bool>(
+        context: context,
+        builder: (ctx) => CupertinoAlertDialog(
+          title: Text(title),
+          content: Text(message),
+          actions: [
+            CupertinoDialogAction(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(cancelLabel),
+            ),
+            CupertinoDialogAction(
+              isDestructiveAction: isDestructive,
+              isDefaultAction: !isDestructive,
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(confirmLabel),
+            ),
+          ],
+        ),
+      );
+      return result ?? false;
+    }
+
+    final scheme = Theme.of(context).colorScheme;
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(cancelLabel),
+          ),
+          FilledButton(
+            style: isDestructive
+                ? FilledButton.styleFrom(
+                    backgroundColor: scheme.error,
+                    foregroundColor: scheme.onError,
+                  )
+                : null,
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
+  static Future<void> showActionSheet({
+    required BuildContext context,
+    required bool isIOS,
+    String? title,
+    String? message,
+    required List<AdaptiveSheetAction> actions,
+  }) async {
+    if (isIOS) {
+      await showCupertinoModalPopup<void>(
+        context: context,
+        builder: (ctx) => CupertinoActionSheet(
+          title: title == null ? null : Text(title),
+          message: message == null ? null : Text(message),
+          actions: actions.map((action) {
+            return CupertinoActionSheetAction(
+              isDestructiveAction: action.isDestructive,
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                action.onPressed();
+              },
+              child: Text(action.label),
+            );
+          }).toList(),
+          cancelButton: CupertinoActionSheetAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+        ),
+      );
+      return;
+    }
+
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) {
+        final scheme = Theme.of(ctx).colorScheme;
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (title != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                  child: Text(
+                    title,
+                    style: Theme.of(ctx).textTheme.titleMedium,
+                  ),
+                ),
+              for (final action in actions)
+                ListTile(
+                  leading: action.materialIcon == null
+                      ? null
+                      : Icon(
+                          action.materialIcon,
+                          color: action.isDestructive
+                              ? scheme.error
+                              : scheme.onSurface,
+                        ),
+                  title: Text(
+                    action.label,
+                    style: TextStyle(
+                      color: action.isDestructive ? scheme.error : null,
+                      fontWeight:
+                          action.isDestructive ? FontWeight.w600 : null,
+                    ),
+                  ),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    action.onPressed();
+                  },
+                ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  static Future<DateTime?> pickDate({
+    required BuildContext context,
+    required bool isIOS,
+    required DateTime initialDate,
+    DateTime? minimumDate,
+    DateTime? maximumDate,
+  }) async {
+    final min = minimumDate ?? DateTime(2020);
+    final max = maximumDate ?? DateTime(2035, 12, 31);
+    final clampedInitial = initialDate.isBefore(min)
+        ? min
+        : (initialDate.isAfter(max) ? max : initialDate);
+
+    if (!isIOS) {
+      return showDatePicker(
+        context: context,
+        initialDate: clampedInitial,
+        firstDate: min,
+        lastDate: max,
+      );
+    }
+
+    var selected = clampedInitial;
+    final confirmed = await showCupertinoModalPopup<bool>(
+      context: context,
+      builder: (ctx) {
+        final tokens = AdaptiveColorTokens.of(ctx, isIOS: true);
+        return Container(
+          height: 320,
+          color: tokens.cardSurface,
+          child: SafeArea(
+            top: false,
+            child: Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(color: tokens.divider, width: 0.5),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      CupertinoButton(
+                        onPressed: () => Navigator.of(ctx).pop(false),
+                        child: const Text('Cancel'),
+                      ),
+                      Text(
+                        'Select Date',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: tokens.textPrimary,
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
+                      CupertinoButton(
+                        onPressed: () => Navigator.of(ctx).pop(true),
+                        child: const Text(
+                          'Done',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: CupertinoDatePicker(
+                    mode: CupertinoDatePickerMode.date,
+                    initialDateTime: clampedInitial,
+                    minimumDate: min,
+                    maximumDate: max,
+                    onDateTimeChanged: (date) => selected = date,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (confirmed == true) {
+      return DateTime(selected.year, selected.month, selected.day);
+    }
+    return null;
+  }
+
+  static Future<TimeOfDay?> pickTime({
+    required BuildContext context,
+    required bool isIOS,
+    required TimeOfDay initialTime,
+  }) async {
+    if (!isIOS) {
+      return showTimePicker(
+        context: context,
+        initialTime: initialTime,
+      );
+    }
+
+    final now = DateTime.now();
+    var selected = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      initialTime.hour,
+      initialTime.minute,
+    );
+
+    final confirmed = await showCupertinoModalPopup<bool>(
+      context: context,
+      builder: (ctx) {
+        final tokens = AdaptiveColorTokens.of(ctx, isIOS: true);
+        return Container(
+          height: 300,
+          color: tokens.cardSurface,
+          child: SafeArea(
+            top: false,
+            child: Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(color: tokens.divider, width: 0.5),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      CupertinoButton(
+                        onPressed: () => Navigator.of(ctx).pop(false),
+                        child: const Text('Cancel'),
+                      ),
+                      Text(
+                        'Select Time',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: tokens.textPrimary,
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
+                      CupertinoButton(
+                        onPressed: () => Navigator.of(ctx).pop(true),
+                        child: const Text(
+                          'Done',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: CupertinoDatePicker(
+                    mode: CupertinoDatePickerMode.time,
+                    initialDateTime: selected,
+                    onDateTimeChanged: (date) => selected = date,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (confirmed == true) {
+      return TimeOfDay(hour: selected.hour, minute: selected.minute);
+    }
+    return null;
+  }
+}
