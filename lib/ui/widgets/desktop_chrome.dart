@@ -86,9 +86,10 @@ class ResponsiveLayout {
   const ResponsiveLayout._();
 
   static bool useSidebar(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
     final isDesktop = DesktopUiScope.isDesktopOf(context);
-    return (isDesktop && width >= 620) || width >= 720;
+    if (!isDesktop) return false;
+    final width = MediaQuery.sizeOf(context).width;
+    return width >= 620;
   }
 
   static bool useDesktopToolbar(BuildContext context) => useSidebar(context);
@@ -97,6 +98,7 @@ class ResponsiveLayout {
       MediaQuery.sizeOf(context).width < 920;
 
   static double horizontalPadding(BuildContext context) {
+    if (!DesktopUiScope.isDesktopOf(context)) return 16;
     final width = MediaQuery.sizeOf(context).width;
     if (width >= 1120) return 28;
     if (width >= 720) return 22;

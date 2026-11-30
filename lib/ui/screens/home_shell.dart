@@ -412,7 +412,13 @@ class _HomeShellState extends State<HomeShell> {
                 _userCollapsedSidebar = !collapsed;
               }),
         },
-        child: Focus(autofocus: true, child: shellBody),
+        child: Focus(
+          autofocus: true,
+          canRequestFocus: true,
+          skipTraversal: false,
+          includeSemantics: false,
+          child: shellBody,
+        ),
       );
     }
 
