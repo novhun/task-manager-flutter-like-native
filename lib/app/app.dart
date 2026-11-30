@@ -26,10 +26,14 @@ class TaskManagerApp extends StatelessWidget {
       value: controller,
       child: Consumer<TaskManagerController>(
         builder: (context, ctrl, _) {
-          final isIOS = AdaptivePlatform.isIOS(
+          final platform = AdaptivePlatform.resolvedTargetPlatform(
             context,
             overrideStyle: ctrl.settings.platformStyle,
           );
+          final isIOS = AdaptivePlatform.isApplePlatform(platform);
+          final isDesktop = AdaptivePlatform.isDesktopPlatform(platform);
+          final isMacOS = platform == TargetPlatform.macOS;
+          final isWindows = platform == TargetPlatform.windows;
           final brightness = AdaptivePlatform.resolveBrightness(
             context,
             ctrl.settings.themeMode,
@@ -41,51 +45,68 @@ class TaskManagerApp extends StatelessWidget {
           );
           final accentColor = isIOS
               ? (isDark ? AppColors.iosBlueDark : AppColors.iosBlueLight)
-              : AppColors.androidSeedBlue;
+              : (isWindows
+                  ? (isDark
+                      ? AppColors.windowsBlueDark
+                      : AppColors.windowsBlueLight)
+                  : AppColors.androidSeedBlue);
 
-          if (isIOS) {
-            return LiquidGlassScope(
-              enabled: isGlass,
-              isDark: isDark,
-              accentColor: accentColor,
-              child: CupertinoApp(
-                title: 'Task Manager',
-                debugShowCheckedModeBanner: false,
-                theme: buildCupertinoTheme(brightness),
-                localizationsDelegates: const [
-                  DefaultMaterialLocalizations.delegate,
-                  DefaultCupertinoLocalizations.delegate,
-                  DefaultWidgetsLocalizations.delegate,
-                ],
-                home: Theme(
-                  data: buildMaterialTheme(
-                    brightness,
-                    platformOverride: TargetPlatform.iOS,
+          final desktopScopeChild = isIOS
+              ? LiquidGlassScope(
+                  enabled: isGlass,
+                  isDark: isDark,
+                  accentColor: accentColor,
+                  child: CupertinoApp(
+                    title: 'Task Manager',
+                    debugShowCheckedModeBanner: false,
+                    theme: buildCupertinoTheme(brightness),
+                    localizationsDelegates: const [
+                      DefaultMaterialLocalizations.delegate,
+                      DefaultCupertinoLocalizations.delegate,
+                      DefaultWidgetsLocalizations.delegate,
+                    ],
+                    home: Theme(
+                      data: buildMaterialTheme(
+                        brightness,
+                        platformOverride: platform,
+                      ),
+                      child: const HomeShell(isIOS: true),
+                    ),
                   ),
-                  child: const HomeShell(isIOS: true),
-                ),
-              ),
-            );
-          }
+                )
+              : LiquidGlassScope(
+                  enabled: isGlass,
+                  isDark: isDark,
+                  accentColor: accentColor,
+                  child: MaterialApp(
+                    title: 'Task Manager',
+                    debugShowCheckedModeBanner: false,
+                    themeMode: ctrl.settings.themeMode,
+                    theme: buildMaterialTheme(
+                      Brightness.light,
+                      platformOverride: platform,
+                      seedColor: isWindows
+                          ? AppColors.windowsBlueLight
+                          : AppColors.androidSeedBlue,
+                    ),
+                    darkTheme: buildMaterialTheme(
+                      Brightness.dark,
+                      platformOverride: platform,
+                      seedColor: isWindows
+                          ? AppColors.windowsBlueLight
+                          : AppColors.androidSeedBlue,
+                    ),
+                    home: const HomeShell(isIOS: false),
+                  ),
+                );
 
-          return LiquidGlassScope(
-            enabled: isGlass,
-            isDark: isDark,
-            accentColor: accentColor,
-            child: MaterialApp(
-              title: 'Task Manager',
-              debugShowCheckedModeBanner: false,
-              themeMode: ctrl.settings.themeMode,
-              theme: buildMaterialTheme(
-                Brightness.light,
-                platformOverride: TargetPlatform.android,
-              ),
-              darkTheme: buildMaterialTheme(
-                Brightness.dark,
-                platformOverride: TargetPlatform.android,
-              ),
-              home: const HomeShell(isIOS: false),
-            ),
+          return DesktopUiScope(
+            resolvedPlatform: platform,
+            isDesktop: isDesktop,
+            isMacOS: isMacOS,
+            isWindows: isWindows,
+            isApple: isIOS,
+            child: desktopScopeChild,
           );
         },
       ),

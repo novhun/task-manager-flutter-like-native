@@ -5,7 +5,9 @@ import 'task_priority.dart';
 enum AppPlatformStyle {
   device('device'),
   ios('ios'),
-  android('android');
+  android('android'),
+  macos('macos'),
+  windows('windows');
 
   const AppPlatformStyle(this.storageKey);
 
@@ -26,6 +28,25 @@ enum AppPlatformStyle {
         return 'iOS (Cupertino)';
       case AppPlatformStyle.android:
         return 'Android (Material 3)';
+      case AppPlatformStyle.macos:
+        return 'macOS (Desktop)';
+      case AppPlatformStyle.windows:
+        return 'Windows (Fluent)';
+    }
+  }
+
+  String get shortLabel {
+    switch (this) {
+      case AppPlatformStyle.device:
+        return 'Auto';
+      case AppPlatformStyle.ios:
+        return 'iOS';
+      case AppPlatformStyle.android:
+        return 'Android';
+      case AppPlatformStyle.macos:
+        return 'macOS';
+      case AppPlatformStyle.windows:
+        return 'Windows';
     }
   }
 }
@@ -50,7 +71,7 @@ enum LiquidGlassStyle {
   String get label {
     switch (this) {
       case LiquidGlassStyle.auto:
-        return 'Auto (iOS)';
+        return 'Auto (Apple)';
       case LiquidGlassStyle.on:
         return 'Always On';
       case LiquidGlassStyle.off:

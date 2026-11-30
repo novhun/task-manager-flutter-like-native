@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -7,6 +9,48 @@ import '../models/app_settings.dart';
 import '../state/task_manager_controller.dart';
 import 'theme/app_colors.dart';
 import 'theme/liquid_glass.dart';
+
+/// Propagates resolved desktop/mobile platform UI metadata across routes & modals.
+class DesktopUiScope extends InheritedWidget {
+  const DesktopUiScope({
+    super.key,
+    required this.resolvedPlatform,
+    required this.isDesktop,
+    required this.isMacOS,
+    required this.isWindows,
+    required this.isApple,
+    required super.child,
+  });
+
+  final TargetPlatform resolvedPlatform;
+  final bool isDesktop;
+  final bool isMacOS;
+  final bool isWindows;
+  final bool isApple;
+
+  static DesktopUiScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<DesktopUiScope>();
+
+  static bool isDesktopOf(BuildContext context) =>
+      maybeOf(context)?.isDesktop ?? false;
+
+  static bool isMacOSOf(BuildContext context) =>
+      maybeOf(context)?.isMacOS ?? false;
+
+  static bool isWindowsOf(BuildContext context) =>
+      maybeOf(context)?.isWindows ?? false;
+
+  static bool isAppleOf(BuildContext context) =>
+      maybeOf(context)?.isApple ?? false;
+
+  @override
+  bool updateShouldNotify(DesktopUiScope oldWidget) =>
+      resolvedPlatform != oldWidget.resolvedPlatform ||
+      isDesktop != oldWidget.isDesktop ||
+      isMacOS != oldWidget.isMacOS ||
+      isWindows != oldWidget.isWindows ||
+      isApple != oldWidget.isApple;
+}
 
 /// An action item for native adaptive action sheets.
 class AdaptiveSheetAction {
@@ -29,13 +73,49 @@ class AdaptiveSheetAction {
 class AdaptivePlatform {
   const AdaptivePlatform._();
 
+  static TargetPlatform resolvedTargetPlatform(
+    BuildContext context, {
+    AppPlatformStyle? overrideStyle,
+  }) {
+    if (overrideStyle == AppPlatformStyle.ios) return TargetPlatform.iOS;
+    if (overrideStyle == AppPlatformStyle.android) return TargetPlatform.android;
+    if (overrideStyle == AppPlatformStyle.macos) return TargetPlatform.macOS;
+    if (overrideStyle == AppPlatformStyle.windows) return TargetPlatform.windows;
+    return defaultTargetPlatform;
+  }
+
+  static bool isApplePlatform(TargetPlatform platform) =>
+      platform == TargetPlatform.iOS || platform == TargetPlatform.macOS;
+
+  static bool isDesktopPlatform(TargetPlatform platform) =>
+      platform == TargetPlatform.macOS ||
+      platform == TargetPlatform.windows ||
+      platform == TargetPlatform.linux;
+
   static bool isIOS(
     BuildContext context, {
     AppPlatformStyle? overrideStyle,
   }) {
-    if (overrideStyle == AppPlatformStyle.ios) return true;
-    if (overrideStyle == AppPlatformStyle.android) return false;
-    return defaultTargetPlatform == TargetPlatform.iOS;
+    if (overrideStyle != null) {
+      return isApplePlatform(
+        resolvedTargetPlatform(context, overrideStyle: overrideStyle),
+      );
+    }
+    final scope = DesktopUiScope.maybeOf(context);
+    if (scope != null) return scope.isApple;
+    return isApplePlatform(defaultTargetPlatform);
+  }
+
+  static bool isDesktop(
+    BuildContext context, {
+    AppPlatformStyle? overrideStyle,
+  }) {
+    if (overrideStyle != null) {
+      return isDesktopPlatform(
+        resolvedTargetPlatform(context, overrideStyle: overrideStyle),
+      );
+    }
+    return DesktopUiScope.isDesktopOf(context);
   }
 
   static bool isLiquidGlass({
@@ -99,8 +179,98 @@ class AdaptivePlatform {
     required WidgetBuilder builder,
     bool fullHeight = false,
   }) {
+    final desktopScope = DesktopUiScope.maybeOf(context);
+    final isDesktop = desktopScope?.isDesktop ?? false;
+    final isWindows = desktopScope?.isWindows ?? false;
+    final isGlass = LiquidGlassScope.isEnabled(context);
+
+    if (isDesktop) {
+      return showGeneralDialog<T>(
+        context: context,
+        barrierDismissible: true,
+        barrierLabel: 'Dismiss',
+        barrierColor: Colors.black.withValues(alpha: 0.36),
+        transitionDuration: const Duration(milliseconds: 180),
+        pageBuilder: (ctx, animation, secondaryAnimation) {
+          final tokens = AdaptiveColorTokens.of(ctx, isIOS: isIOS);
+          final size = MediaQuery.sizeOf(ctx);
+          final maxWidth = (size.width - 32).clamp(320.0, 560.0);
+          final maxHeight =
+              (size.height * (fullHeight ? 0.88 : 0.78)).clamp(360.0, 740.0);
+          final radius = BorderRadius.circular(isWindows ? 12 : 20);
+
+          final inner = SizedBox(
+            width: maxWidth,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxHeight),
+              child: builder(ctx),
+            ),
+          );
+
+          Widget frame;
+          if (isGlass) {
+            frame = LiquidGlassSurface(
+              borderRadius: radius,
+              blurSigma: 28,
+              floating: true,
+              tintOpacity: tokens.isDark ? 0.78 : 0.88,
+              child: ClipRRect(borderRadius: radius, child: inner),
+            );
+          } else {
+            frame = DecoratedBox(
+              decoration: BoxDecoration(
+                color: isWindows && tokens.isDark
+                    ? const Color(0xFF282828)
+                    : (isWindows ? Colors.white : tokens.background),
+                borderRadius: radius,
+                border: Border.all(
+                  color: tokens.divider.withValues(alpha: 0.75),
+                  width: 1,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.28),
+                    blurRadius: 32,
+                    offset: const Offset(0, 14),
+                  ),
+                ],
+              ),
+              child: ClipRRect(borderRadius: radius, child: inner),
+            );
+          }
+
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: isIOS
+                  ? frame
+                  : Material(type: MaterialType.transparency, child: frame),
+            ),
+          );
+        },
+        transitionBuilder: (ctx, animation, _, child) {
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          );
+          return BackdropFilter(
+            filter: ImageFilter.blur(
+              sigmaX: 4 * curved.value,
+              sigmaY: 4 * curved.value,
+            ),
+            child: FadeTransition(
+              opacity: curved,
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
+                child: child,
+              ),
+            ),
+          );
+        },
+      );
+    }
+
     if (isIOS) {
-      final isGlass = LiquidGlassScope.isEnabled(context);
       return showCupertinoModalPopup<T>(
         context: context,
         builder: (ctx) {

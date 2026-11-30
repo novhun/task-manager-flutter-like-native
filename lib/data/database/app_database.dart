@@ -9,6 +9,7 @@ import '../../models/subtask_item.dart';
 import '../../models/task_item.dart';
 import '../../models/task_list.dart';
 import '../../models/task_tag.dart';
+import 'desktop_sqlite_init.dart';
 
 /// Snapshot returned from [AppDatabase.fetchSnapshot].
 class DatabaseSnapshot {
@@ -51,12 +52,12 @@ class AppDatabase {
   AppDatabase({
     DatabaseFactory? databaseFactoryOverride,
     this.overridePath,
-  }) : _databaseFactory = databaseFactoryOverride ?? databaseFactory;
+  }) : _databaseFactoryOverride = databaseFactoryOverride;
 
   static const int _schemaVersion = 1;
   static const String _dbFileName = 'task_manager_v1.db';
 
-  final DatabaseFactory _databaseFactory;
+  final DatabaseFactory? _databaseFactoryOverride;
   final String? overridePath;
 
   Database? _db;
@@ -70,11 +71,14 @@ class AppDatabase {
   }
 
   Future<Database> _open() async {
-    final dbPath = overridePath ??
-        p.join(await _databaseFactory.getDatabasesPath(), _dbFileName);
+    if (_databaseFactoryOverride == null) {
+      await ensureDesktopSqliteInitialized();
+    }
+    final factory = _databaseFactoryOverride ?? databaseFactory;
+    final dbPath = overridePath ?? await resolveLocalDatabasePath(_dbFileName);
     _resolvedPath = dbPath;
 
-    _db = await _databaseFactory.openDatabase(
+    _db = await factory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
         version: _schemaVersion,

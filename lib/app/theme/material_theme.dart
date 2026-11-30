@@ -6,9 +6,12 @@ import 'app_colors.dart';
 ThemeData buildMaterialTheme(
   Brightness brightness, {
   TargetPlatform? platformOverride,
+  Color? seedColor,
 }) {
+  final isWindows = platformOverride == TargetPlatform.windows;
   final colorScheme = ColorScheme.fromSeed(
-    seedColor: AppColors.androidSeedBlue,
+    seedColor: seedColor ??
+        (isWindows ? AppColors.windowsBlueLight : AppColors.androidSeedBlue),
     brightness: brightness,
   );
   final isDark = brightness == Brightness.dark;
@@ -17,7 +20,21 @@ ThemeData buildMaterialTheme(
     useMaterial3: true,
     platform: platformOverride ?? TargetPlatform.android,
     colorScheme: colorScheme,
-    scaffoldBackgroundColor: colorScheme.surface,
+    scaffoldBackgroundColor: isWindows
+        ? (isDark ? AppColors.windowsMicaBgDark : AppColors.windowsMicaBgLight)
+        : colorScheme.surface,
+    scrollbarTheme: ScrollbarThemeData(
+      radius: const Radius.circular(6),
+      thickness: WidgetStateProperty.all(isWindows ? 6.0 : 4.0),
+      thumbVisibility: WidgetStateProperty.all(
+        isWindows || platformOverride == TargetPlatform.macOS,
+      ),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(isWindows ? 10 : 14),
+      ),
+    ),
     appBarTheme: AppBarTheme(
       backgroundColor: colorScheme.surface,
       foregroundColor: colorScheme.onSurface,

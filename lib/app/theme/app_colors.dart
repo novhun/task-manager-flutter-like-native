@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../platform_adaptive.dart';
 import 'liquid_glass.dart';
 
 /// Curated palette swatch entry for custom lists and tags.
@@ -33,6 +34,13 @@ class AppColors {
 
   static const Color androidSeedBlue = Color(0xFF1A73E8);
 
+  static const Color windowsBlueLight = Color(0xFF0067C0);
+  static const Color windowsBlueDark = Color(0xFF4CC2FF);
+  static const Color windowsMicaBgLight = Color(0xFFF3F3F3);
+  static const Color windowsMicaBgDark = Color(0xFF202020);
+  static const Color windowsCardLight = Color(0xFFFFFFFF);
+  static const Color windowsCardDark = Color(0xFF2B2B2B);
+
   static const Color iosGroupedBgLight = Color(0xFFF2F2F7);
   static const Color iosGroupedBgDark = Color(0xFF000000);
 
@@ -57,6 +65,9 @@ class AdaptiveColorTokens {
   const AdaptiveColorTokens({
     required this.isDark,
     required this.isIOS,
+    required this.isDesktop,
+    required this.isMacOS,
+    required this.isWindows,
     required this.isLiquidGlass,
     required this.background,
     required this.cardSurface,
@@ -74,6 +85,9 @@ class AdaptiveColorTokens {
 
   final bool isDark;
   final bool isIOS;
+  final bool isDesktop;
+  final bool isMacOS;
+  final bool isWindows;
   final bool isLiquidGlass;
   final Color background;
   final Color cardSurface;
@@ -94,11 +108,18 @@ class AdaptiveColorTokens {
         : Theme.of(context).brightness;
     final isDark = brightness == Brightness.dark;
     final isGlass = LiquidGlassScope.isEnabled(context);
+    final desktopScope = DesktopUiScope.maybeOf(context);
+    final isDesktop = desktopScope?.isDesktop ?? false;
+    final isMacOS = desktopScope?.isMacOS ?? false;
+    final isWindows = desktopScope?.isWindows ?? false;
 
     if (isIOS) {
       return AdaptiveColorTokens(
         isDark: isDark,
         isIOS: true,
+        isDesktop: isDesktop,
+        isMacOS: isMacOS,
+        isWindows: false,
         isLiquidGlass: isGlass,
         background: isGlass
             ? Colors.transparent
@@ -126,9 +147,45 @@ class AdaptiveColorTokens {
     }
 
     final scheme = Theme.of(context).colorScheme;
+    if (isWindows) {
+      return AdaptiveColorTokens(
+        isDark: isDark,
+        isIOS: false,
+        isDesktop: true,
+        isMacOS: false,
+        isWindows: true,
+        isLiquidGlass: isGlass,
+        background: isGlass
+            ? Colors.transparent
+            : (isDark
+                  ? AppColors.windowsMicaBgDark
+                  : AppColors.windowsMicaBgLight),
+        cardSurface: isGlass
+            ? (isDark ? const Color(0x96272B36) : Colors.white.withValues(alpha: 0.78))
+            : (isDark ? AppColors.windowsCardDark : AppColors.windowsCardLight),
+        elevatedSurface: isGlass
+            ? (isDark ? const Color(0xB0323746) : Colors.white.withValues(alpha: 0.90))
+            : (isDark ? const Color(0xFF343434) : const Color(0xFFF6F6F6)),
+        primary: isDark ? AppColors.windowsBlueDark : AppColors.windowsBlueLight,
+        onPrimary: isDark ? const Color(0xFF00203A) : Colors.white,
+        textPrimary: scheme.onSurface,
+        textSecondary: scheme.onSurfaceVariant,
+        textTertiary: scheme.outline,
+        divider: isGlass
+            ? Colors.white.withValues(alpha: isDark ? 0.18 : 0.52)
+            : (isDark ? const Color(0xFF3A3A3A) : const Color(0xFFE5E5E5)),
+        success: isDark ? const Color(0xFF6CCB5F) : const Color(0xFF0F7B0F),
+        warning: isDark ? const Color(0xFFFCE100) : const Color(0xFF9D5D00),
+        danger: isDark ? const Color(0xFFFF99A4) : const Color(0xFFC42B1C),
+      );
+    }
+
     return AdaptiveColorTokens(
       isDark: isDark,
       isIOS: false,
+      isDesktop: isDesktop,
+      isMacOS: false,
+      isWindows: false,
       isLiquidGlass: isGlass,
       background: isGlass ? Colors.transparent : scheme.surface,
       cardSurface: isGlass
