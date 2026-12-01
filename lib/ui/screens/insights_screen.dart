@@ -291,8 +291,9 @@ class InsightsScreen extends StatelessWidget {
                     TaskPriority.low,
                     TaskPriority.none,
                   ])
-                    Column(
-                      children: [
+                    Expanded(
+                      child: Column(
+                        children: [
                         LiquidGlassIconBadge(
                           isIOS: isIOS,
                           icon: AppIcons.forPriority(prio, isIOS: isIOS),
@@ -319,6 +320,8 @@ class InsightsScreen extends StatelessWidget {
                         const SizedBox(height: 2),
                         Text(
                           prio.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 12,
                             color: tokens.textSecondary,
@@ -327,6 +330,7 @@ class InsightsScreen extends StatelessWidget {
                         ),
                       ],
                     ),
+                  ),
                 ],
               ),
             ),
@@ -421,7 +425,7 @@ class InsightsScreen extends StatelessWidget {
               padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 0),
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final cols = constraints.maxWidth >= 660 ? 4 : 2;
+                  final cols = constraints.maxWidth >= 740 ? 4 : 2;
                   return GridView.builder(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
@@ -444,7 +448,7 @@ class InsightsScreen extends StatelessWidget {
           child: wrapWidth(
             LayoutBuilder(
               builder: (context, constraints) {
-                if (constraints.maxWidth >= 820) {
+                if (constraints.maxWidth >= 760) {
                   return Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

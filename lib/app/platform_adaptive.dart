@@ -181,10 +181,12 @@ class AdaptivePlatform {
   }) {
     final desktopScope = DesktopUiScope.maybeOf(context);
     final isDesktop = desktopScope?.isDesktop ?? false;
+    final useCenteredModal =
+        isDesktop || MediaQuery.sizeOf(context).width >= 640;
     final isWindows = desktopScope?.isWindows ?? false;
     final isGlass = LiquidGlassScope.isEnabled(context);
 
-    if (isDesktop) {
+    if (useCenteredModal) {
       return showGeneralDialog<T>(
         context: context,
         barrierDismissible: true,
@@ -395,8 +397,9 @@ class AdaptivePlatform {
     String? message,
     required List<AdaptiveSheetAction> actions,
   }) async {
-    final isDesktop = DesktopUiScope.isDesktopOf(context);
-    if (isDesktop) {
+    final useCenteredModal = DesktopUiScope.isDesktopOf(context) ||
+        MediaQuery.sizeOf(context).width >= 640;
+    if (useCenteredModal) {
       await showModalSheet<void>(
         context: context,
         isIOS: isIOS,
@@ -583,7 +586,8 @@ class AdaptivePlatform {
     }
 
     var selected = clampedInitial;
-    final isDesktop = DesktopUiScope.isDesktopOf(context);
+    final useCenteredModal = DesktopUiScope.isDesktopOf(context) ||
+        MediaQuery.sizeOf(context).width >= 640;
     Widget buildCupertinoPicker(BuildContext ctx) {
       final tokens = AdaptiveColorTokens.of(ctx, isIOS: true);
       return SizedBox(
@@ -643,7 +647,7 @@ class AdaptivePlatform {
       );
     }
 
-    final confirmed = isDesktop
+    final confirmed = useCenteredModal
         ? await showModalSheet<bool>(
             context: context,
             isIOS: true,
@@ -681,7 +685,8 @@ class AdaptivePlatform {
       initialTime.minute,
     );
 
-    final isDesktop = DesktopUiScope.isDesktopOf(context);
+    final useCenteredModal = DesktopUiScope.isDesktopOf(context) ||
+        MediaQuery.sizeOf(context).width >= 640;
     Widget buildTimePicker(BuildContext ctx) {
       final tokens = AdaptiveColorTokens.of(ctx, isIOS: true);
       return SizedBox(
@@ -739,7 +744,7 @@ class AdaptivePlatform {
       );
     }
 
-    final confirmed = isDesktop
+    final confirmed = useCenteredModal
         ? await showModalSheet<bool>(
             context: context,
             isIOS: true,

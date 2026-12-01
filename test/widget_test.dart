@@ -241,4 +241,53 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     },
   );
+
+  testWidgets(
+    'adapts between folded and unfolded iPhone Duo screens with working taps',
+    (tester) async {
+      // Folded outer iPhone Duo screen (466 x 678 logical pt)
+      tester.view.physicalSize = const Size(466, 678);
+      tester.view.devicePixelRatio = 1.0;
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+
+      final controller = await buildController();
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        debugDefaultTargetPlatformOverride = null;
+        controller.dispose();
+      });
+
+      await tester.pumpWidget(TaskManagerApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CupertinoApp), findsOneWidget);
+      expect(find.byType(LiquidGlassTabDock), findsOneWidget);
+      expect(find.byType(DesktopNavigationSidebar), findsNothing);
+
+      // Tap Lists tab on folded screen
+      await tester.tap(find.text('Lists'));
+      await tester.pumpAndSettle();
+      expect(find.text('MY LISTS'), findsOneWidget);
+
+      // Unfold to inner iPhone Duo portrait screen (669 x 951 logical pt)
+      tester.view.physicalSize = const Size(669, 951);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DesktopNavigationSidebar), findsOneWidget);
+      expect(find.byType(LiquidGlassTabDock), findsNothing);
+
+      // Taps still work in unfolded split-view mode (no Focus absorption)
+      await tester.tap(find.byIcon(CupertinoIcons.chart_bar).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Current Streak'), findsOneWidget);
+
+      // Rotate unfolded iPhone Duo to landscape (951 x 669 logical pt) -> expanded sidebar
+      tester.view.physicalSize = const Size(951, 669);
+      await tester.pumpAndSettle();
+      expect(find.text('QUICK VIEWS'), findsOneWidget);
+
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
 }

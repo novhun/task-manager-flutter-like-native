@@ -419,7 +419,7 @@ class _UpcomingScreenState extends State<UpcomingScreen> {
                         ),
                     ];
 
-                    if (constraints.maxWidth >= 860 &&
+                    if (constraints.maxWidth >= 680 &&
                         leftSections.isNotEmpty &&
                         rightSections.isNotEmpty) {
                       return Row(

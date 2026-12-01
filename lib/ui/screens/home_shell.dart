@@ -367,6 +367,11 @@ class _HomeShellState extends State<HomeShell> {
               body: splitContent,
             );
 
+      final isDesktopHost = DesktopUiScope.isDesktopOf(context);
+      if (!isDesktopHost) {
+        return shellBody;
+      }
+
       return CallbackShortcuts(
         bindings: {
           SingleActivator(
@@ -414,9 +419,6 @@ class _HomeShellState extends State<HomeShell> {
         },
         child: Focus(
           autofocus: true,
-          canRequestFocus: true,
-          skipTraversal: false,
-          includeSemantics: false,
           child: shellBody,
         ),
       );

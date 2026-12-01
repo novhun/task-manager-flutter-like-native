@@ -81,15 +81,31 @@ class DesktopBackdrop extends StatelessWidget {
   }
 }
 
-/// Responsive layout helpers for phone, tablet, and desktop screens.
+/// Responsive layout helpers for phone, foldable (e.g. iPhone Duo), tablet,
+/// and desktop screens.
 class ResponsiveLayout {
   const ResponsiveLayout._();
 
-  static bool useSidebar(BuildContext context) {
-    final isDesktop = DesktopUiScope.isDesktopOf(context);
-    if (!isDesktop) return false;
+  static bool hasFoldOrHinge(BuildContext context) {
+    final features = MediaQuery.displayFeaturesOf(context);
+    return features.any(
+      (f) =>
+          f.type == DisplayFeatureType.fold ||
+          f.type == DisplayFeatureType.hinge,
+    );
+  }
+
+  static bool isUnfoldedDuo(BuildContext context) {
+    if (DesktopUiScope.isDesktopOf(context)) return false;
     final width = MediaQuery.sizeOf(context).width;
-    return width >= 620;
+    return width >= 640 || (hasFoldOrHinge(context) && width >= 580);
+  }
+
+  static bool useSidebar(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final isDesktop = DesktopUiScope.isDesktopOf(context);
+    if (isDesktop) return width >= 620;
+    return width >= 640 || (hasFoldOrHinge(context) && width >= 580);
   }
 
   static bool useDesktopToolbar(BuildContext context) => useSidebar(context);
@@ -98,10 +114,9 @@ class ResponsiveLayout {
       MediaQuery.sizeOf(context).width < 920;
 
   static double horizontalPadding(BuildContext context) {
-    if (!DesktopUiScope.isDesktopOf(context)) return 16;
     final width = MediaQuery.sizeOf(context).width;
     if (width >= 1120) return 28;
-    if (width >= 720) return 22;
+    if (width >= 640) return 22;
     return 16;
   }
 }
@@ -170,6 +185,12 @@ class DesktopNavigationSidebar extends StatelessWidget {
     final sidebarWidth = compact ? 70.0 : 252.0;
     final isNativeMac =
         !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS && isIOS;
+    final safePadding = MediaQuery.paddingOf(context);
+    final topPad = isNativeMac
+        ? 34.0
+        : (DesktopUiScope.isDesktopOf(context) ? 12.0 : safePadding.top + 10.0);
+    final bottomPad =
+        DesktopUiScope.isDesktopOf(context) ? 12.0 : safePadding.bottom + 10.0;
     final shortcutPrefix = isIOS ? '⌘' : 'Ctrl+';
     final hasSubViewSelected =
         selectedSmartView != null || selectedListId != null;
@@ -177,8 +198,8 @@ class DesktopNavigationSidebar extends StatelessWidget {
     final sidebarInner = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Top traffic-light clearance on native macOS fullSizeContentView
-        SizedBox(height: isNativeMac ? 34 : 12),
+        // Top traffic-light clearance on macOS or status-bar clearance on iPhone Duo / iPad
+        SizedBox(height: topPad),
 
         // App Header & Collapse Toggle
         Padding(
@@ -354,7 +375,7 @@ class DesktopNavigationSidebar extends StatelessWidget {
             compact ? 8 : 10,
             8,
             compact ? 8 : 10,
-            12,
+            bottomPad,
           ),
           child: Column(
             children: [
@@ -447,7 +468,14 @@ class DesktopNavigationSidebar extends StatelessWidget {
       duration: const Duration(milliseconds: 180),
       curve: Curves.easeOutCubic,
       width: sidebarWidth,
-      child: pane,
+      clipBehavior: Clip.hardEdge,
+      decoration: const BoxDecoration(),
+      child: OverflowBox(
+        alignment: AlignmentDirectional.topStart,
+        minWidth: sidebarWidth,
+        maxWidth: sidebarWidth,
+        child: pane,
+      ),
     );
   }
 }
@@ -477,6 +505,8 @@ class DesktopPageToolbar extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = AdaptiveColorTokens.of(context, isIOS: isIOS);
     final isWindows = tokens.isWindows;
+    final topInset =
+        DesktopUiScope.isDesktopOf(context) ? 0.0 : MediaQuery.paddingOf(context).top;
     final stoplightGap =
         reserveMacStoplights &&
             !kIsWeb &&
@@ -485,81 +515,86 @@ class DesktopPageToolbar extends StatelessWidget {
         ? 68.0
         : 0.0;
 
-    final row = SizedBox(
-      height: 58.0,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(18 + stoplightGap, 0, 18, 0),
-        child: Row(
-          children: [
-            if (leading != null) ...[
-              leading!,
-              const SizedBox(width: 10),
-            ],
-            Expanded(
-              child: Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: isIOS ? -0.4 : -0.1,
-                        color: accentColor ?? tokens.textPrimary,
-                        decoration: TextDecoration.none,
-                      ),
-                    ),
-                  ),
-                  if (subtitle != null && subtitle!.isNotEmpty) ...[
-                    const SizedBox(width: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: tokens.textSecondary.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(isWindows ? 6 : 10),
-                      ),
+    final row = Padding(
+      padding: EdgeInsets.only(top: topInset),
+      child: SizedBox(
+        height: 58.0,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(18 + stoplightGap, 0, 18, 0),
+          child: Row(
+            children: [
+              if (leading != null) ...[
+                leading!,
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
                       child: Text(
-                        subtitle!,
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: tokens.textSecondary,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: isIOS ? -0.4 : -0.1,
+                          color: accentColor ?? tokens.textPrimary,
                           decoration: TextDecoration.none,
                         ),
                       ),
                     ),
+                    if (subtitle != null && subtitle!.isNotEmpty) ...[
+                      const SizedBox(width: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: tokens.textSecondary.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(isWindows ? 6 : 10),
+                        ),
+                        child: Text(
+                          subtitle!,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: tokens.textSecondary,
+                            decoration: TextDecoration.none,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-            if (actions.isNotEmpty)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (var i = 0; i < actions.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 8),
-                    actions[i],
+              if (actions.isNotEmpty)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < actions.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 8),
+                      actions[i],
+                    ],
                   ],
-                ],
-              ),
-          ],
+                ),
+            ],
+          ),
         ),
       ),
     );
 
+    final totalHeight = 59.0 + topInset;
+
     if (tokens.isLiquidGlass) {
       return SizedBox(
-        height: 59,
+        height: totalHeight,
         child: ClipRect(
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
             child: Container(
-              height: 59,
+              height: totalHeight,
               decoration: BoxDecoration(
                 color: tokens.isDark
                     ? const Color(0x8A0D1220)
@@ -581,7 +616,7 @@ class DesktopPageToolbar extends StatelessWidget {
     }
 
     return Container(
-      height: 59,
+      height: totalHeight,
       decoration: BoxDecoration(
         color: isWindows
             ? (tokens.isDark
@@ -623,10 +658,12 @@ class DesktopSliverToolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final topInset =
+        DesktopUiScope.isDesktopOf(context) ? 0.0 : MediaQuery.paddingOf(context).top;
     return SliverPersistentHeader(
       pinned: true,
       delegate: _DesktopToolbarSliverDelegate(
-        height: 59,
+        height: 59.0 + topInset,
         child: DesktopPageToolbar(
           isIOS: isIOS,
           title: title,

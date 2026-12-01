@@ -225,7 +225,7 @@ class _TodayScreenState extends State<TodayScreen> {
               padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 6),
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final wideHero = constraints.maxWidth >= 720;
+                  final wideHero = constraints.maxWidth >= 580;
                   final heroCard = _DailyHeroCard(
                     isIOS: widget.isIOS,
                     greeting: _greeting(now),
